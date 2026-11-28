@@ -499,7 +499,8 @@ private fun VoiceEngineSection() {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(s.voiceEngine == "AUTO", { c.settings.update { it.copy(voiceEngine = "AUTO") } }, { Text("자동") })
         com.jwahn.englishspeaking.speech.VoiceEngine.entries.forEach { e ->
-            val available = e.needs == null || s.hasKey(e.needs)
+            val available = e == com.jwahn.englishspeaking.speech.VoiceEngine.DEVICE ||
+                com.jwahn.englishspeaking.speech.CloudVoice.keyFor(e, s).isNotBlank()
             FilterChip(
                 selected = s.voiceEngine == e.name,
                 onClick = { c.settings.update { it.copy(voiceEngine = e.name, cloudVoice = "") } },
@@ -516,6 +517,7 @@ private fun VoiceEngineSection() {
         },
         style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
     )
+    ExtraVoiceServices()
     SwitchRow("AI 튜터 대화 상대는 역할에 맞는 목소리(남/여)", s.partnerVoiceByRole) { v -> c.settings.update { it.copy(partnerVoiceByRole = v) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { sample() }) { Text("🔊 들어 보기") }
@@ -526,5 +528,87 @@ private fun VoiceEngineSection() {
     err?.let {
         Text("AI 성우 음성을 못 만들어서 휴대폰 음성으로 읽었어요: $it",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+
+/** 사용자가 선택해서 추가하는 음성 서비스 (ElevenLabs · Google Cloud · Azure) */
+@Composable
+private fun ExtraVoiceServices() {
+    val c = LocalContainer.current
+    val s by c.settings.state.collectAsState()
+    var open by remember { mutableStateOf(s.voiceKeys.values.any { it.isNotBlank() }) }
+    TextButton(onClick = { open = !open }) {
+        Text((if (open) "▲ " else "▼ ") + "음성 서비스 추가 (선택): ElevenLabs · Google Cloud · Azure")
+    }
+    if (!open) return
+    Text(
+        "더 좋은 음질을 원하면 아래 서비스 중 하나의 키를 넣고 '이 음성 쓰기'를 누르세요. 나라·성별은 위에서 고른 대로 서비스의 성우 목록에서 자동으로 골라요. " +
+            "요금·무료 사용량은 각 서비스 사이트에서 확인하세요. 한 번 들은 문장은 폰에 저장돼 다시 들을 땐 요금이 들지 않아요.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    VoiceServiceCard(com.jwahn.englishspeaking.speech.VoiceEngine.ELEVENLABS, "https://elevenlabs.io/app/settings/api-keys",
+        "가장 자연스러운 성우 음질(감정 표현). 유료 요금제 위주예요.")
+    VoiceServiceCard(com.jwahn.englishspeaking.speech.VoiceEngine.GOOGLE_CLOUD, "https://console.cloud.google.com/apis/credentials",
+        "나라별 고음질 음성이 많아요. Google Cloud 프로젝트에서 'Text-to-Speech API'를 켜고 API 키를 만드세요(결제 등록 필요).")
+    VoiceServiceCard(com.jwahn.englishspeaking.speech.VoiceEngine.AZURE, "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices",
+        "영국·호주·인도 억양 음성이 많아요. Azure에서 'Speech' 리소스를 만들고 키와 지역(예: koreacentral)을 넣으세요.")
+}
+
+@Composable
+private fun VoiceServiceCard(engine: com.jwahn.englishspeaking.speech.VoiceEngine, link: String, desc: String) {
+    val c = LocalContainer.current
+    val s by c.settings.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val id = engine.keyId ?: return
+    var key by remember { mutableStateOf(s.voiceKey(id)) }
+    var region by remember { mutableStateOf(s.azureRegion) }
+    var show by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val inUse = s.voiceEngine == engine.name
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(engine.label, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (inUse) Text("🔊 사용 중", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Text(desc, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { com.jwahn.englishspeaking.ui.handoff.openInChrome(context, link) }) { Text("키 받는 곳 열기") }
+            OutlinedTextField(
+                value = key,
+                onValueChange = { v -> key = v.trim(); c.settings.update { it.copy(voiceKeys = it.voiceKeys + (id to v.trim())) } },
+                label = { Text("${engine.keyLabel} 키") }, singleLine = true,
+                visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    IconButton(onClick = { show = !show }) {
+                        Icon(if (show) Icons.Default.VisibilityOff else Icons.Default.Visibility, "보기")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (engine == com.jwahn.englishspeaking.speech.VoiceEngine.AZURE) OutlinedTextField(
+                value = region,
+                onValueChange = { v -> region = v.trim(); c.settings.update { it.copy(azureRegion = v.trim()) } },
+                label = { Text("지역 (예: koreacentral, eastus)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                OutlinedButton(enabled = key.isNotBlank() && !testing, onClick = {
+                    testing = true; result = null
+                    scope.launch {
+                        result = runCatching { c.tts.cloud?.test(engine) ?: "음성 기능을 쓸 수 없어요." }.getOrElse { "❌ ${it.message}" }
+                        testing = false
+                    }
+                }) { Text(if (testing) "확인 중…" else "연결 확인") }
+                Button(enabled = key.isNotBlank() && !inUse, onClick = {
+                    c.settings.update { it.copy(voiceEngine = engine.name, cloudVoice = "") }
+                    c.tts.speak("Hi! I'm your English partner. Let's practice speaking together.")
+                }) { Text("이 음성 쓰기") }
+            }
+            result?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = if (it.startsWith("❌")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+        }
     }
 }

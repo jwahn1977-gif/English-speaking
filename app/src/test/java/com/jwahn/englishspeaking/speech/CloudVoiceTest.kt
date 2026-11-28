@@ -94,4 +94,55 @@ class CloudVoiceTest {
         settings.update { it.copy(voiceEngine = "OPENAI") }
         assertFalse(voice.enabled()) // 키가 없으면 휴대폰 음성
     }
+
+    @Test fun elevenlabs_picks_voice_by_accent_and_gender() = runBlocking {
+        val settings = SettingsStore(ctx, "voicetest4")
+        settings.update { it.copy(voiceKeys = it.voiceKeys + ("ELEVENLABS" to "el-key"), voiceEngine = "ELEVENLABS", voiceAccent = "GB", voiceGender = "MALE") }
+        val voice = CloudVoice(ctx, settings, client { r ->
+            if (r.url.encodedPath == "/v2/voices") ok(r, """{"voices":[
+                {"voice_id":"us-f","labels":{"accent":"american","gender":"female"}},
+                {"voice_id":"gb-m","labels":{"accent":"british","gender":"male"}}]}""".toByteArray(), "application/json")
+            else ok(r, byteArrayOf(9, 9), "audio/mpeg")
+        })
+        voice.clearCache()
+        assertTrue(voice.enabled())
+        val f = voice.fetch("Good evening.")
+        assertTrue(f.name.endsWith(".mp3"))
+        assertTrue(requests[1].first.startsWith("https://api.elevenlabs.io/v1/text-to-speech/gb-m"))
+        assertTrue(requests[1].second.contains("\"text\":\"Good evening.\""))
+    }
+
+    @Test fun google_cloud_prefers_chirp_hd_voice() = runBlocking {
+        val settings = SettingsStore(ctx, "voicetest5")
+        settings.update { it.copy(voiceKeys = it.voiceKeys + ("GOOGLE_TTS" to "g-key"), voiceEngine = "GOOGLE_CLOUD", voiceAccent = "AU", voiceGender = "FEMALE") }
+        val audio = Base64.encodeToString(byteArrayOf(1, 2, 3, 4), Base64.NO_WRAP)
+        val voice = CloudVoice(ctx, settings, client { r ->
+            if (r.url.encodedPath == "/v1/voices") ok(r, """{"voices":[
+                {"name":"en-AU-Standard-A","ssmlGender":"FEMALE"},
+                {"name":"en-AU-Chirp3-HD-Aoede","ssmlGender":"FEMALE"},
+                {"name":"en-AU-Neural2-B","ssmlGender":"MALE"}]}""".toByteArray(), "application/json")
+            else ok(r, """{"audioContent":"$audio"}""".toByteArray(), "application/json")
+        })
+        voice.clearCache()
+        val f = voice.fetch("G'day!")
+        assertEquals(4L, f.length())
+        assertTrue(requests[0].first.contains("languageCode=en-AU"))
+        assertTrue(requests[1].first.startsWith("https://texttospeech.googleapis.com/v1/text:synthesize"))
+        assertTrue(requests[1].second.contains("en-AU-Chirp3-HD-Aoede"))
+    }
+
+    @Test fun azure_uses_region_and_falls_back_to_known_voice() = runBlocking {
+        val settings = SettingsStore(ctx, "voicetest6")
+        settings.update { it.copy(voiceKeys = it.voiceKeys + ("AZURE" to "az-key"), voiceEngine = "AZURE", azureRegion = "eastus", voiceAccent = "IN", voiceGender = "MALE") }
+        val voice = CloudVoice(ctx, settings, client { r ->
+            if (r.url.encodedPath.endsWith("/voices/list"))
+                Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(500).message("x").body("".toResponseBody(null)).build()
+            else ok(r, byteArrayOf(5, 5, 5), "audio/mpeg")
+        })
+        voice.clearCache()
+        voice.fetch("Namaste & hello <friend>")
+        assertEquals("https://eastus.tts.speech.microsoft.com/cognitiveservices/v1", requests[1].first)
+        assertTrue(requests[1].second.contains("en-IN-PrabhatNeural"))
+        assertTrue(requests[1].second.contains("&amp;") && requests[1].second.contains("&lt;friend&gt;"))
+    }
 }

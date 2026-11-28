@@ -43,10 +43,14 @@ enum class Gender(val label: String, val emoji: String) {
 }
 
 /** 읽어 주는 목소리 엔진과 성우 목록 (성우 id, 설명, 성별) */
-enum class VoiceEngine(val label: String, val needs: Provider?, val voices: List<Triple<String, String, Gender>>) {
+/**
+ * keyId: 필요한 키 (GEMINI·OPENAI는 AI 연결 키를 같이 쓰고, 나머지는 음성 전용 키)
+ * voices가 비어 있으면 나라·성별에 맞는 성우를 서비스의 목록에서 자동으로 고른다
+ */
+enum class VoiceEngine(val label: String, val keyId: String?, val voices: List<Triple<String, String, Gender>>) {
     DEVICE("휴대폰 음성", null, emptyList()),
     GEMINI(
-        "Gemini 성우 (추천)", Provider.GEMINI,
+        "Gemini 성우 (추천)", "GEMINI",
         listOf(
             Triple("Kore", "또렷한", Gender.FEMALE), Triple("Aoede", "산뜻한", Gender.FEMALE),
             Triple("Leda", "젊은", Gender.FEMALE), Triple("Zephyr", "밝은", Gender.FEMALE),
@@ -55,19 +59,27 @@ enum class VoiceEngine(val label: String, val needs: Provider?, val voices: List
         ),
     ),
     OPENAI(
-        "OpenAI 성우 (2027.1.6 종료 예정)", Provider.OPENAI,
+        "OpenAI 성우 (2027.1.6 종료 예정)", "OPENAI",
         listOf(
             Triple("nova", "밝은", Gender.FEMALE), Triple("shimmer", "부드러운", Gender.FEMALE),
             Triple("coral", "따뜻한", Gender.FEMALE),
             Triple("onyx", "낮은", Gender.MALE), Triple("echo", "차분한", Gender.MALE), Triple("ash", "또렷한", Gender.MALE),
         ),
-    );
+    ),
+    ELEVENLABS("ElevenLabs (최고 음질·유료)", "ELEVENLABS", emptyList()),
+    GOOGLE_CLOUD("Google Cloud 음성", "GOOGLE_TTS", emptyList()),
+    AZURE("Azure 음성", "AZURE", emptyList());
+
+    /** 키 이름 (안내용) */
+    val keyLabel: String get() = when (keyId) {
+        "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "ELEVENLABS" -> "ElevenLabs"; "GOOGLE_TTS" -> "Google Cloud"; "AZURE" -> "Azure"; else -> ""
+    }
 
     /** 그 성별의 기본 성우 (확인된 이름) */
     fun defaultVoice(g: Gender): String = when (this) {
         GEMINI -> if (g == Gender.FEMALE) "Kore" else "Puck"
         OPENAI -> if (g == Gender.FEMALE) "nova" else "onyx"
-        DEVICE -> ""
+        else -> ""
     }
 
     companion object { fun of(name: String) = entries.firstOrNull { it.name == name } ?: DEVICE }
@@ -122,6 +134,47 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         private fun versionOf(name: String): Double =
             Regex("gemini-(\\d+(?:\\.\\d+)?)").find(name)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
+        /** 서비스 키 (GEMINI·OPENAI는 AI 연결 키 공유) */
+        fun keyFor(engine: VoiceEngine, s: com.jwahn.englishspeaking.data.settings.AppSettings): String = when (engine.keyId) {
+            null -> ""
+            "GEMINI" -> s.key(Provider.GEMINI)
+            "OPENAI" -> s.key(Provider.OPENAI)
+            else -> s.voiceKey(engine.keyId)
+        }
+
+        data class ElevenVoice(val id: String, val accent: String, val gender: String)
+        const val ELEVEN_FALLBACK_FEMALE = "21m00Tcm4TlvDq8ikWAM" // Rachel (American, female)
+        const val ELEVEN_FALLBACK_MALE = "JBFqnCBsd6RMkjVDRZzb"   // George
+
+        fun pickElevenVoice(voices: List<ElevenVoice>, accent: Accent, gender: Gender): String? {
+            val g = gender.name.lowercase()
+            val a = accent.promptName.lowercase()
+            return (voices.firstOrNull { it.gender.equals(g, true) && it.accent.lowercase().contains(a) }
+                ?: voices.firstOrNull { it.gender.equals(g, true) })?.id?.takeIf { it.isNotBlank() }
+        }
+
+        /** 이름 우선순위: Chirp3-HD > Chirp-HD > Neural2 > Studio > WaveNet */
+        fun pickGoogleVoice(voices: List<Pair<String, String>>, gender: Gender): String? {
+            val rank = listOf("Chirp3-HD", "Chirp-HD", "Neural2", "Studio", "Wavenet")
+            return voices.filter { it.second.equals(gender.name, true) }
+                .sortedBy { v -> rank.indexOfFirst { v.first.contains(it, true) }.let { if (it < 0) 99 else it } }
+                .firstOrNull()?.first
+        }
+
+        fun pickAzureVoice(voices: List<Triple<String, String, String>>, locale: String, gender: Gender): String? =
+            voices.filter { it.second.equals(locale, true) && it.third.equals(gender.name, true) && it.first.endsWith("Neural") }
+                .sortedBy { it.first.contains("Multilingual") }.firstOrNull()?.first
+
+        val AZURE_DEFAULTS = mapOf(
+            "USFEMALE" to "en-US-JennyNeural", "USMALE" to "en-US-GuyNeural",
+            "GBFEMALE" to "en-GB-SoniaNeural", "GBMALE" to "en-GB-RyanNeural",
+            "AUFEMALE" to "en-AU-NatashaNeural", "AUMALE" to "en-AU-WilliamNeural",
+            "INFEMALE" to "en-IN-NeerjaNeural", "INMALE" to "en-IN-PrabhatNeural",
+        )
+
+        fun escapeXml(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\"", "&quot;").replace("'", "&apos;")
+
         /** 억양 지시 + 읽을 문장 (Gemini는 자연어로 억양·속도를 지시할 수 있다) */
         fun geminiPrompt(accent: Accent, text: String) =
             "Read aloud in a natural, warm ${accent.promptName} English accent, clearly, like a friendly teacher: $text"
@@ -137,7 +190,7 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
     /** 지금 설정으로 AI 성우를 쓸 수 있는지 */
     fun enabled(): Boolean {
         val engine = engine()
-        return engine != VoiceEngine.DEVICE && engine.needs != null && settings.current.hasKey(engine.needs)
+        return engine != VoiceEngine.DEVICE && keyFor(engine, settings.current).isNotBlank()
     }
 
     /** 설정 + 이번 요청을 합친 실제 성우 */
@@ -147,7 +200,8 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         val accent = spec?.accent ?: Accent.of(s.voiceAccent)
         val gender = spec?.gender ?: Gender.of(s.voiceGender)
         val chosen = spec?.voice ?: s.cloudVoice
-        val voice = engine.voices.firstOrNull { it.first == chosen && it.third == gender }?.first ?: engine.defaultVoice(gender)
+        val voice = if (engine.voices.isEmpty()) "auto-${gender.name}" // 서비스 목록에서 자동 선택
+        else engine.voices.firstOrNull { it.first == chosen && it.third == gender }?.first ?: engine.defaultVoice(gender)
         return Triple(engine, voice, accent)
     }
 
@@ -155,14 +209,18 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
     suspend fun fetch(text: String, spec: VoiceSpec? = null): File = withContext(Dispatchers.IO) {
         val s = settings.current
         val (engine, voice, accent) = resolve(spec)
-        val provider = engine.needs ?: throw VoiceException("휴대폰 음성을 쓰는 중이에요.")
-        val key = s.key(provider).ifBlank { throw VoiceException("${provider.label} 키가 필요해요.") }
-        val ext = if (engine == VoiceEngine.OPENAI) "mp3" else "wav"
+        if (engine == VoiceEngine.DEVICE) throw VoiceException("휴대폰 음성을 쓰는 중이에요.")
+        val key = keyFor(engine, s).ifBlank { throw VoiceException("${engine.keyLabel} 키가 필요해요.") }
+        val gender = spec?.gender ?: Gender.of(s.voiceGender)
+        val ext = if (engine == VoiceEngine.GEMINI) "wav" else "mp3"
         val file = File(dir, cacheKey(engine, voice, accent, text) + "." + ext)
         if (file.exists() && file.length() > 0) { file.setLastModified(System.currentTimeMillis()); return@withContext file }
         val bytes = when (engine) {
             VoiceEngine.OPENAI -> openai(key, voice, accent, text)
             VoiceEngine.GEMINI -> gemini(key, voice, accent, text)
+            VoiceEngine.ELEVENLABS -> elevenlabs(key, accent, gender, text)
+            VoiceEngine.GOOGLE_CLOUD -> googleCloud(key, accent, gender, text)
+            VoiceEngine.AZURE -> azure(key, s.azureRegion, accent, gender, text)
             VoiceEngine.DEVICE -> throw VoiceException("휴대폰 음성을 쓰는 중이에요.")
         }
         val tmp = File(dir, file.name + ".tmp")
@@ -265,6 +323,115 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         val mime = part["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val rate = Regex("rate=(\\d+)").find(mime)?.groupValues?.get(1)?.toIntOrNull() ?: 24000
         return pcmToWav(Base64.decode(data, Base64.DEFAULT), rate)
+    }
+
+    // ---------------- 사용자 선택 음성 서비스 ----------------
+
+    /** 서비스별로 고른 성우 기억 (엔진|나라|성별 → 성우 id) */
+    private val picked = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun pickOnce(engineKey: String, load: () -> String?): String? =
+        picked[engineKey] ?: load()?.also { picked[engineKey] = it }
+
+    /** ElevenLabs: 내 계정 성우 중 억양·성별 태그가 맞는 성우 */
+    private fun elevenlabs(key: String, accent: Accent, gender: Gender, text: String): ByteArray {
+        val voiceId = pickOnce("EL|${accent.name}|${gender.name}") {
+            runCatching {
+                val req = Request.Builder().url("https://api.elevenlabs.io/v2/voices?page_size=100").header("xi-api-key", key).build()
+                val voices = json.parseToJsonElement(String(call(req))).jsonObject["voices"]?.jsonArray.orEmpty().map { it.jsonObject }
+                pickElevenVoice(voices.map { v ->
+                    val labels = v["labels"] as? kotlinx.serialization.json.JsonObject
+                    ElevenVoice(
+                        v["voice_id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        labels?.get("accent")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        labels?.get("gender")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    )
+                }, accent, gender)
+            }.getOrNull()
+        } ?: if (gender == Gender.FEMALE) ELEVEN_FALLBACK_FEMALE else ELEVEN_FALLBACK_MALE
+        val req = Request.Builder()
+            .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId?output_format=mp3_44100_128")
+            .header("xi-api-key", key)
+            .post(buildJsonObject { put("text", text); put("model_id", "eleven_multilingual_v2") }
+                .toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return try { call(req) } catch (e: HttpFail) {
+            picked.remove("EL|${accent.name}|${gender.name}")
+            throw VoiceException(e.message ?: "ElevenLabs 음성 만들기 실패")
+        }
+    }
+
+    /** Google Cloud: 그 나라 음성 중 Chirp3-HD > Neural2 > WaveNet 순서로 */
+    private fun googleCloud(key: String, accent: Accent, gender: Gender, text: String): ByteArray {
+        val lang = accent.locale.toLanguageTag() // en-US, en-GB ...
+        val name = pickOnce("GC|${accent.name}|${gender.name}") {
+            runCatching {
+                val req = Request.Builder().url("https://texttospeech.googleapis.com/v1/voices?languageCode=$lang&key=$key").build()
+                val voices = json.parseToJsonElement(String(call(req))).jsonObject["voices"]?.jsonArray.orEmpty().map { it.jsonObject }
+                pickGoogleVoice(voices.map { v ->
+                    (v["name"]?.jsonPrimitive?.contentOrNull.orEmpty()) to (v["ssmlGender"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                }, gender)
+            }.getOrNull()
+        }
+        val body = buildJsonObject {
+            putJsonObject("input") { put("text", text) }
+            putJsonObject("voice") {
+                put("languageCode", lang)
+                if (name != null) put("name", name) else put("ssmlGender", gender.name)
+            }
+            putJsonObject("audioConfig") { put("audioEncoding", "MP3") }
+        }
+        val req = Request.Builder().url("https://texttospeech.googleapis.com/v1/text:synthesize?key=$key")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        val data = try {
+            json.parseToJsonElement(String(call(req))).jsonObject["audioContent"]?.jsonPrimitive?.contentOrNull
+        } catch (e: HttpFail) { picked.remove("GC|${accent.name}|${gender.name}"); throw VoiceException(e.message ?: "Google 음성 만들기 실패") }
+            ?: throw VoiceException("Google이 음성을 돌려주지 않았어요.")
+        return Base64.decode(data, Base64.DEFAULT)
+    }
+
+    /** Azure: 지역 서버의 음성 목록에서 그 나라·성별 Neural 음성 */
+    private fun azure(key: String, region: String, accent: Accent, gender: Gender, text: String): ByteArray {
+        val r = region.ifBlank { "koreacentral" }
+        val locale = accent.locale.toLanguageTag()
+        val voice = pickOnce("AZ|$r|${accent.name}|${gender.name}") {
+            runCatching {
+                val req = Request.Builder().url("https://$r.tts.speech.microsoft.com/cognitiveservices/voices/list")
+                    .header("Ocp-Apim-Subscription-Key", key).build()
+                val voices = json.parseToJsonElement(String(call(req))).jsonArray.map { it.jsonObject }
+                pickAzureVoice(voices.map { v ->
+                    Triple(v["ShortName"]?.jsonPrimitive?.contentOrNull.orEmpty(), v["Locale"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        v["Gender"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                }, locale, gender)
+            }.getOrNull()
+        } ?: AZURE_DEFAULTS[accent.name + gender.name] ?: "en-US-JennyNeural"
+        val ssml = "<speak version='1.0' xml:lang='$locale'><voice name='$voice'>${escapeXml(text)}</voice></speak>"
+        val req = Request.Builder().url("https://$r.tts.speech.microsoft.com/cognitiveservices/v1")
+            .header("Ocp-Apim-Subscription-Key", key)
+            .header("X-Microsoft-OutputFormat", "audio-24khz-48kbitrate-mono-mp3")
+            .header("User-Agent", "EnglishSpeaking")
+            .post(ssml.toRequestBody("application/ssml+xml".toMediaType())).build()
+        return try { call(req) } catch (e: HttpFail) {
+            picked.remove("AZ|$r|${accent.name}|${gender.name}")
+            throw VoiceException((e.message ?: "Azure 음성 만들기 실패") + if (e.code == 401) " (키 또는 지역을 확인하세요)" else "")
+        }
+    }
+
+    /** 연결 확인: 짧은 문장 하나를 실제로 만들어 본다 */
+    suspend fun test(engine: VoiceEngine): String = withContext(Dispatchers.IO) {
+        val s = settings.current
+        val key = keyFor(engine, s).ifBlank { throw VoiceException("키를 입력하세요.") }
+        val accent = Accent.of(s.voiceAccent); val gender = Gender.of(s.voiceGender)
+        val bytes = when (engine) {
+            VoiceEngine.ELEVENLABS -> elevenlabs(key, accent, gender, "Hello!")
+            VoiceEngine.GOOGLE_CLOUD -> googleCloud(key, accent, gender, "Hello!")
+            VoiceEngine.AZURE -> azure(key, s.azureRegion, accent, gender, "Hello!")
+            VoiceEngine.GEMINI -> gemini(key, engine.defaultVoice(gender), accent, "Hello!")
+            VoiceEngine.OPENAI -> openai(key, engine.defaultVoice(gender), accent, "Hello!")
+            VoiceEngine.DEVICE -> ByteArray(1)
+        }
+        if (bytes.isEmpty()) throw VoiceException("빈 음성이 왔어요.")
+        "✅ 연결 확인 완료! (${accent.flag} ${accent.label} ${gender.label} 성우)"
     }
 
     /** 저장된 음성이 너무 많아지면 오래된 것부터 지운다 */

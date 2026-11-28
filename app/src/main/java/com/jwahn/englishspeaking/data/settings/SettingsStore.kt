@@ -69,8 +69,13 @@ data class AppSettings(
     val partnerVoiceByRole: Boolean = true,
     /** 연습 경험치 */
     val xpTotal: Int = 0,
+    /** 음성 전용 서비스 키 (ELEVENLABS, GOOGLE_TTS, AZURE) - 암호화 저장, 백업 제외 */
+    val voiceKeys: Map<String, String> = emptyMap(),
+    /** Azure 음성 리소스 지역 (예: koreacentral, eastus) */
+    val azureRegion: String = "koreacentral",
 ) {
     fun key(p: Provider) = keys[p].orEmpty()
+    fun voiceKey(id: String) = voiceKeys[id].orEmpty()
     fun model(p: Provider) = models[p]?.takeIf { it.isNotBlank() } ?: p.defaultModel
     fun hasKey(p: Provider) = key(p).isNotBlank()
     val connectedProviders: List<Provider> get() = Provider.entries.filter { hasKey(it) }
@@ -163,6 +168,8 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             voiceGender = p.getString("voice_gender", "FEMALE") ?: "FEMALE",
             partnerVoiceByRole = p.getBoolean("partner_voice_role", true),
             xpTotal = p.getInt("xp_total", 0),
+            voiceKeys = listOf("ELEVENLABS", "GOOGLE_TTS", "AZURE").associateWith { secure.getString("vkey_$it", "") ?: "" },
+            azureRegion = p.getString("azure_region", "koreacentral") ?: "koreacentral",
         )
     }
 
@@ -170,6 +177,7 @@ class SettingsStore(context: Context, val profileId: String = "default") {
         val s = transform(_state.value)
         secure.edit().apply {
             Provider.entries.forEach { putString("key_${it.name}", s.keys[it].orEmpty().trim()) }
+            listOf("ELEVENLABS", "GOOGLE_TTS", "AZURE").forEach { putString("vkey_$it", s.voiceKeys[it].orEmpty().trim()) }
         }.apply()
         prefs.edit().apply {
             putString("provider", s.defaultProvider.name)
@@ -201,6 +209,7 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             putString("voice_gender", s.voiceGender)
             putBoolean("partner_voice_role", s.partnerVoiceByRole)
             putInt("xp_total", s.xpTotal)
+            putString("azure_region", s.azureRegion.trim().lowercase())
         }.apply()
         _state.value = s
     }
