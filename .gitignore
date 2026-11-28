@@ -11,3 +11,6 @@ build/
 /keystore/
 *.jks
 *.keystore
+
+# 사용자에게 보낸 APK 사본 (빌드 결과물은 저장소에 올리지 않음)
+/*.apk
