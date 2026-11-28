@@ -40,7 +40,7 @@ class CloudVoiceTest {
 
     @Test fun openai_voice_request_cache_and_model_fallback() = runBlocking {
         val settings = SettingsStore(ctx, "voicetest1")
-        settings.update { it.copy(keys = it.keys + (Provider.OPENAI to "sk-test"), voiceEngine = "OPENAI", cloudVoice = "shimmer") }
+        settings.update { it.copy(keys = it.keys + (Provider.OPENAI to "sk-test"), voiceEngine = "OPENAI", cloudVoice = "shimmer", voiceAccent = "GB") }
         val voice = CloudVoice(ctx, settings, client { r ->
             // 새 모델이 없다고 가정하고 예전 모델로 다시 시도하는지 확인
             if (body(r).contains(CloudVoice.OPENAI_MODEL))
@@ -56,6 +56,7 @@ class CloudVoiceTest {
         assertEquals(2, requests.size)
         assertEquals("https://api.openai.com/v1/audio/speech", requests[0].first)
         assertTrue(requests[1].second.contains("\"voice\":\"shimmer\"") && requests[1].second.contains("\"input\":\"Hello there.\""))
+        assertTrue(requests[0].second.contains("British"))
         assertTrue(requests[1].second.contains(CloudVoice.OPENAI_FALLBACK_MODEL))
         // 같은 문장은 저장된 파일을 다시 쓴다 (요청 없음)
         val f2 = voice.fetch("Hello there.")
@@ -65,16 +66,21 @@ class CloudVoiceTest {
 
     @Test fun gemini_voice_pcm_becomes_wav() = runBlocking {
         val settings = SettingsStore(ctx, "voicetest2")
-        settings.update { it.copy(keys = it.keys + (Provider.GEMINI to "AIza-test"), voiceEngine = "GEMINI", cloudVoice = "Puck") }
+        settings.update { it.copy(keys = it.keys + (Provider.GEMINI to "AIza-test"), voiceEngine = "AUTO", voiceGender = "MALE", cloudVoice = "Puck", voiceAccent = "AU") }
         val pcm = ByteArray(480) { (it % 7).toByte() }
         val data = Base64.encodeToString(pcm, Base64.NO_WRAP)
         val voice = CloudVoice(ctx, settings, client { r ->
+            if (r.url.encodedPath.endsWith("/models")) return@client ok(r,
+                """{"models":[{"name":"models/gemini-2.5-flash"},{"name":"models/gemini-9.9-flash-tts-preview"}]}""".toByteArray(), "application/json")
             ok(r, """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;codec=pcm;rate=24000","data":"$data"}}]}}]}""".toByteArray(), "application/json")
         })
         voice.clearCache()
         val f = voice.fetch("Good morning!")
-        assertTrue(requests[0].first.contains("gemini-2.5-flash-preview-tts:generateContent"))
-        assertTrue(requests[0].second.contains("\"voiceName\":\"Puck\"") && requests[0].second.contains("AUDIO"))
+        // 쓸 수 있는 음성 모델을 먼저 조회하고 그 모델로 만든다
+        assertTrue(requests[0].first.contains("/v1beta/models?"))
+        assertTrue(requests[1].first.contains("gemini-9.9-flash-tts-preview:generateContent"))
+        assertTrue(requests[1].second.contains("\"voiceName\":\"Puck\"") && requests[1].second.contains("AUDIO"))
+        assertTrue(requests[1].second.contains("Australian"))
         val bytes = f.readBytes()
         assertEquals("RIFF", String(bytes, 0, 4))
         assertEquals("WAVE", String(bytes, 8, 4))
@@ -84,7 +90,7 @@ class CloudVoiceTest {
     @Test fun device_voice_or_missing_key_is_not_cloud() {
         val settings = SettingsStore(ctx, "voicetest3")
         val voice = CloudVoice(ctx, settings, OkHttpClient())
-        assertFalse(voice.enabled())
+        assertFalse(voice.enabled()) // 자동: Gemini 키가 없으면 휴대폰 음성
         settings.update { it.copy(voiceEngine = "OPENAI") }
         assertFalse(voice.enabled()) // 키가 없으면 휴대폰 음성
     }

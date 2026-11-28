@@ -88,7 +88,8 @@ fun PatternsScreen(nav: Nav) {
     val list = all.filter { (cat == "전체" || it.category == cat) && (query.isBlank() || it.template.contains(query, true) || it.meaningKo.contains(query)) }
 
     Screen(
-        "패턴 (${all.size})",
+        "패턴 모음 (${all.size})",
+        onBack = nav::back,
         actions = { TextButton(onClick = nav::patternGen) { Icon(Icons.Default.AutoAwesome, null); Spacer(Modifier.width(4.dp)); Text("AI 생성") } },
     ) { mod ->
         LazyColumn(mod.padding(horizontal = 16.dp)) {

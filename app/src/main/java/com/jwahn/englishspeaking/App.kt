@@ -56,7 +56,10 @@ class AppContainer(app: Application, val profiles: Profiles = Profiles(app), val
 
     init {
         scope.launch { repo.seedIfNeeded() }
-        settings.state.onEach { tts.rate = it.ttsRate; tts.voiceName = it.ttsVoice }.launchIn(scope)
+        settings.state.onEach {
+            tts.rate = it.ttsRate; tts.voiceName = it.ttsVoice
+            tts.accent = com.jwahn.englishspeaking.speech.Accent.of(it.voiceAccent)
+        }.launchIn(scope)
         Notifications.ensureChannels(app)
         // 다른 곳(카드 학습, 튜터 등)에서 읽기를 시작하면 뉴스 재생은 일시정지
         tts.onUserSpeak = { if (newsPlayer.state.value.playing) newsPlayer.pause() }

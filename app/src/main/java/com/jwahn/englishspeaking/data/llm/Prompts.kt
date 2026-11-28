@@ -130,6 +130,12 @@ JSON only:
  "questions": [{"q": "comprehension question in English", "a": "short answer"}]}
 """.trimIndent()
 
+    fun longSentences(topic: String, level: String) = """
+Write 5 natural, useful English sentences for speaking practice by a Korean learner.
+Topic: $topic. Level: $level. Each sentence 12-22 words, the kind people really say, with a Korean translation.
+JSON only: {"sentences": [{"en": "...", "ko": "..."}]}
+""".trimIndent()
+
     fun customScenario(description: String) = """
 A Korean English learner wants to practice this situation: "$description"
 Design a role-play. JSON only:

@@ -59,10 +59,14 @@ class Tts(context: Context) {
         if (v != null) t.voice = v else t.language = Locale.US
     }
 
-    /** 따로 고르지 않았으면 기기에 있는 미국 영어 목소리 중 가장 자연스러운 것 */
-    private fun bestVoice(t: TextToSpeech): android.speech.tts.Voice? = runCatching {
+    /** 휴대폰 음성의 나라 (설정에서 고른 성우 나라) */
+    var accent: Accent = Accent.US
+        set(v) { field = v; main.post { applyVoice() } }
+
+    /** 따로 고르지 않았으면 기기에 있는 그 나라 영어 목소리 중 가장 자연스러운 것 */
+    private fun bestVoice(t: TextToSpeech, a: Accent = accent): android.speech.tts.Voice? = runCatching {
         t.voices.orEmpty()
-            .filter { it.locale.language == "en" && it.locale.country == "US" && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .filter { it.locale.language == "en" && it.locale.country == a.locale.country && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
             .sortedWith(compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.isNetworkConnectionRequired }.thenBy { it.latency })
             .firstOrNull()
     }.getOrNull()
@@ -77,11 +81,11 @@ class Tts(context: Context) {
     private val _cloudError = MutableStateFlow<String?>(null)
     val cloudError: StateFlow<String?> = _cloudError
 
-    private fun playCloud(text: String, speed: Float, id: String, onDone: (() -> Unit)?, fallback: () -> Unit) {
+    private fun playCloud(text: String, speed: Float, id: String, onDone: (() -> Unit)?, spec: VoiceSpec?, fallback: () -> Unit) {
         val engine = cloud ?: return fallback()
         cloudJob?.cancel()
         cloudJob = scope.launch {
-            val file = runCatching { engine.fetch(text) }
+            val file = runCatching { engine.fetch(text, spec) }
                 .onFailure { _cloudError.value = it.message }
                 .getOrNull()
             if (currentId != id) return@launch
@@ -153,10 +157,10 @@ class Tts(context: Context) {
     var onUserSpeak: (() -> Unit)? = null
 
     /** 영어 문장 읽기. onDone은 끝까지 읽었을 때만 호출. 반환값: 발화 id */
-    fun speak(text: String, rateOverride: Float? = null, onDone: (() -> Unit)? = null): String =
-        speakInternal(text, rateOverride, onDone, fromPlayer = false)
+    fun speak(text: String, rateOverride: Float? = null, voice: VoiceSpec? = null, onDone: (() -> Unit)? = null): String =
+        speakInternal(text, rateOverride, onDone, fromPlayer = false, spec = voice)
 
-    private fun speakInternal(text: String, rateOverride: Float?, onDone: (() -> Unit)?, fromPlayer: Boolean): String {
+    private fun speakInternal(text: String, rateOverride: Float?, onDone: (() -> Unit)?, fromPlayer: Boolean, spec: VoiceSpec? = null): String {
         if (!fromPlayer) onUserSpeak?.invoke()
         val id = UUID.randomUUID().toString()
         currentId = id
@@ -167,6 +171,8 @@ class Tts(context: Context) {
             if (t != null && currentId == id) {
                 callbacks.clear()
                 if (onDone != null) callbacks[id] = onDone
+                // 휴대폰 음성: 이번 문장의 나라에 맞는 목소리 (직접 고른 목소리가 없을 때)
+                if (voiceName.isBlank()) bestVoice(t, spec?.accent ?: accent)?.let { v -> runCatching { t.voice = v } }
                 t.setSpeechRate(rateOverride ?: rate)
                 t.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
             }
@@ -174,7 +180,7 @@ class Tts(context: Context) {
         val action = deviceSpeak
         if (cloud?.enabled() == true) {
             callbacks.clear()
-            playCloud(text, rateOverride ?: rate, id, onDone) { if (_ready.value) action() else pending += action }
+            playCloud(text, rateOverride ?: rate, id, onDone, spec) { if (_ready.value) action() else pending += action }
         } else if (_ready.value) action() else pending += action
         return id
     }

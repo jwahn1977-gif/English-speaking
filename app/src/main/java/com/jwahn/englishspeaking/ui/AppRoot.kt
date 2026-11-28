@@ -9,7 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.ViewQuilt
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -59,7 +59,7 @@ private val tabs = listOf(
     Tab("tutor", "AI 튜터", Icons.Default.RecordVoiceOver),
     Tab("vocab", "단어장", Icons.AutoMirrored.Filled.MenuBook),
     Tab("news", "뉴스 듣기", Icons.Default.Headphones),
-    Tab("patterns", "패턴", Icons.Default.ViewQuilt),
+    Tab("practice", "연습", Icons.Default.FitnessCenter),
 )
 
 /** 화면 이동 모음 */
@@ -100,6 +100,11 @@ class Nav(private val nav: NavHostController) {
     }
     fun feeds() = go { nav.navigate("feeds") }
     fun today() = go { nav.navigate("today") }
+    fun longList(auto: Boolean = false) = go { nav.navigate("long_list?auto=$auto") }
+    fun longPractice(index: Int, auto: Boolean) = go { nav.navigate("long/$index?auto=$auto") }
+    fun drill() = go { nav.navigate("drill") }
+    fun scramble() = go { nav.navigate("scramble") }
+    fun patternLibrary() = go { nav.navigate("patterns") }
     fun handoffTutor(scenarioId: Long) = go { nav.navigate("handoff/$scenarioId") }
     /** 공식 서비스(Claude·ChatGPT·Gemini)를 앱 안 화면으로 연다. prompt가 없으면 로그인 화면 */
     fun webChat(app: com.jwahn.englishspeaking.ui.handoff.SubApp, prompt: String? = null,
@@ -140,6 +145,16 @@ fun AppRoot(container: AppContainer) {
             NavHost(nav, startDestination = start, modifier = Modifier.padding(pad)) {
                 composable("onboarding") { OnboardingScreen(onDone = n::finishOnboarding, onLogin = { n.webChat(it) }) }
                 composable("today") { TodayScreen(n) }
+                composable("practice") { com.jwahn.englishspeaking.ui.practice.PracticeHubScreen(n) }
+                composable("long_list?auto={auto}", arguments = listOf(navArgument("auto") { type = NavType.BoolType; defaultValue = false })) { e ->
+                    com.jwahn.englishspeaking.ui.practice.LongListScreen(n, e.arguments?.getBoolean("auto") ?: false)
+                }
+                composable(
+                    "long/{i}?auto={auto}",
+                    arguments = listOf(navArgument("i") { type = NavType.IntType }, navArgument("auto") { type = NavType.BoolType; defaultValue = false }),
+                ) { e -> com.jwahn.englishspeaking.ui.practice.LongPracticeScreen(n, e.arguments!!.getInt("i"), e.arguments!!.getBoolean("auto")) }
+                composable("drill") { com.jwahn.englishspeaking.ui.practice.PatternDrillScreen(n) }
+                composable("scramble") { com.jwahn.englishspeaking.ui.practice.ScrambleScreen(n) }
                 composable("webchat/{app}") { e ->
                     com.jwahn.englishspeaking.ui.handoff.WebChatScreen(n, e.arguments?.getString("app").orEmpty())
                 }

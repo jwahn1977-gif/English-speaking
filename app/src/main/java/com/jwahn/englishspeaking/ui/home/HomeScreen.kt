@@ -190,6 +190,8 @@ fun HomeScreen(nav: Nav) {
             SectionTitle("바로 시작")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickAction("🗣️", "AI 튜터와 대화", "상황별 롤플레이·비즈니스·OPIc 연습") { nav.tab("tutor") }
+                QuickAction("🧱", "긴 문장 쌓기", "끝에서부터 조금씩 늘려 말하면 긴 문장도 술술") { nav.longList() }
+                QuickAction("⚡", "패턴 드릴 · 문장 블록", "콤보에 도전하며 빠르게 말하기, 블록으로 문장 완성") { nav.tab("practice") }
                 QuickAction("🎧", "뉴스 듣기", "실제 영어 뉴스를 문장별로 듣고 따라 말하기") { nav.tab("news") }
                 QuickAction("✨", "AI로 단어장 만들기", "원하는 주제의 단어 세트를 바로 생성") { nav.wordGen() }
                 QuickAction("🧩", "AI로 패턴 만들기", "상황에 맞는 말하기 패턴을 생성해서 저장") { nav.patternGen() }

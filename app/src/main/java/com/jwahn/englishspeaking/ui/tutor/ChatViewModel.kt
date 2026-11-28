@@ -158,7 +158,10 @@ class ChatViewModel(private val c: AppContainer, private val scenarioId: Long, p
                 _state.update { it.copy(items = it.items + tmp.copy(id = id), loading = false, missionsDone = it.missionsDone + done) }
                 val st = _state.value
                 if (st.voiceMode || c.settings.current.autoSpeak) {
-                    c.tts.speak(tmp.text) { if (_state.value.voiceMode) _listen.tryEmit(Unit) }
+                    val partner = if (c.settings.current.partnerVoiceByRole)
+                        com.jwahn.englishspeaking.speech.PersonaVoice.genderOf(scenario.persona)?.let { com.jwahn.englishspeaking.speech.VoiceSpec(gender = it) }
+                    else null
+                    c.tts.speak(tmp.text, voice = partner) { if (_state.value.voiceMode) _listen.tryEmit(Unit) }
                 }
             }.onFailure { e ->
                 _state.update { it.copy(loading = false, error = e.message ?: "오류") }

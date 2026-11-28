@@ -290,6 +290,9 @@ interface NewsDao {
     @Query("SELECT * FROM news_lesson ORDER BY createdAt DESC LIMIT 50")
     fun recentLessons(): Flow<List<NewsLessonEntity>>
 
+    @Query("SELECT * FROM news_lesson ORDER BY createdAt DESC LIMIT 30")
+    suspend fun recentLessonsOnce(): List<NewsLessonEntity>
+
     @Query("DELETE FROM news_lesson WHERE id = :id")
     suspend fun deleteLesson(id: Long)
 }

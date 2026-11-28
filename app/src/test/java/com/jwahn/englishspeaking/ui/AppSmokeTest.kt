@@ -186,9 +186,11 @@ class AppSmokeTest {
         }
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        tab("패턴")
+        tab("연습")
+        clickText("패턴 모음")
         scrollTo("I'm looking for ", substring = true)
         waitText("I'm looking for ", substring = true)
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         tab("AI 튜터")
         waitText("카페에서 주문하기")
         tab("홈")
@@ -303,7 +305,8 @@ class AppSmokeTest {
         runBlocking { assertNotNull(container.db.vocab().findWord("barista")) }
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         // 패턴 상세 · AI 패턴 생성 · 패턴 복습
-        tab("패턴")
+        tab("연습")
+        clickText("패턴 모음")
         clickText("I'm looking for ", substring = true)
         waitText("I'm looking for a gift for my sister.")
         clickText("AI로 예문 5개 더 만들기")
@@ -318,6 +321,7 @@ class AppSmokeTest {
         waitText("정답 보기")
         clickText("정답 보기")
         clickText("말할 수 있어요")
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         // 나만의 시나리오 (AI로 채우기)
         tab("AI 튜터")
@@ -517,6 +521,37 @@ class AppSmokeTest {
         assertEquals("AIzaSyManualKey1234567890abcdefgh", container.settings.current.key(Provider.GEMINI))
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         waitText("Gemini 연결됨", substring = true)
+    }
+
+    /** 연습 탭: 긴 문장 쌓기 끝까지 → XP, 패턴 드릴 자가 채점 → 콤보, 문장 블록 화면 */
+    @Test
+    fun practice_tab_long_sentence_drill_and_scramble() {
+        passOnboarding("자신 있어요")
+        tab("연습")
+        waitText("오늘 +0 XP")
+        clickText("긴 문장 쌓기")
+        clickText("쉬움")
+        clickText("I usually take the bus to work in the morning.")
+        waitText("단계 1 /", substring = true)
+        waitText("in the morning.", substring = true)
+        repeat(6) { if (rule.onAllNodesWithText("다음 단계로 넘어가기 ›").fetchSemanticsNodes().isNotEmpty()) clickText("다음 단계로 넘어가기 ›") }
+        waitText("완벽해요! 긴 문장 완성")
+        assertEquals(20, container.settings.todayXp.value)
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        clickText("패턴 드릴")
+        waitText("이 문장을 영어로 말해 보세요")
+        clickText("정답 보기")
+        clickText("✓ 맞혔어요")
+        clickText("정답 보기")
+        clickText("✓ 맞혔어요")
+        waitText("2연속 정답", substring = true)
+        assertTrue(container.settings.todayXp.value > 20)
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        clickText("문장 블록 맞추기")
+        waitText("뜻에 맞게 블록을 순서대로 눌러 보세요")
     }
 
     private fun findWebView(): android.webkit.WebView {

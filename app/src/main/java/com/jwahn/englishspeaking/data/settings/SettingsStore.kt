@@ -59,8 +59,16 @@ data class AppSettings(
     /** 사용자가 "로그인했어요"라고 확인한 구독 서비스 (쉼표 구분) */
     val loginConfirmed: String = "",
     /** 읽어 주는 목소리: DEVICE / OPENAI / GEMINI */
-    val voiceEngine: String = "DEVICE",
+    /** AUTO = Gemini 키가 있으면 Gemini 성우, 없으면 휴대폰 음성 */
+    val voiceEngine: String = "AUTO",
     val cloudVoice: String = "",
+    /** 성우 나라(US/GB/AU/IN)와 성별(FEMALE/MALE) */
+    val voiceAccent: String = "US",
+    val voiceGender: String = "FEMALE",
+    /** AI 튜터 대화 상대 목소리를 역할(남/여)에 맞추기 */
+    val partnerVoiceByRole: Boolean = true,
+    /** 연습 경험치 */
+    val xpTotal: Int = 0,
 ) {
     fun key(p: Provider) = keys[p].orEmpty()
     fun model(p: Provider) = models[p]?.takeIf { it.isNotBlank() } ?: p.defaultModel
@@ -149,8 +157,12 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             subscriptionApp = p.getString("subscription_app", "") ?: "",
             inAppApps = p.getString("in_app_apps", "") ?: "",
             loginConfirmed = p.getString("login_confirmed", "") ?: "",
-            voiceEngine = p.getString("voice_engine", "DEVICE") ?: "DEVICE",
+            voiceEngine = p.getString("voice_engine", "AUTO").let { if (it == null || it == "DEVICE" && !p.getBoolean("voice_engine_chosen", false)) "AUTO" else it },
             cloudVoice = p.getString("cloud_voice", "") ?: "",
+            voiceAccent = p.getString("voice_accent", "US") ?: "US",
+            voiceGender = p.getString("voice_gender", "FEMALE") ?: "FEMALE",
+            partnerVoiceByRole = p.getBoolean("partner_voice_role", true),
+            xpTotal = p.getInt("xp_total", 0),
         )
     }
 
@@ -183,7 +195,12 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             putString("in_app_apps", s.inAppApps)
             putString("login_confirmed", s.loginConfirmed)
             putString("voice_engine", s.voiceEngine)
+            putBoolean("voice_engine_chosen", s.voiceEngine != "AUTO")
             putString("cloud_voice", s.cloudVoice)
+            putString("voice_accent", s.voiceAccent)
+            putString("voice_gender", s.voiceGender)
+            putBoolean("partner_voice_role", s.partnerVoiceByRole)
+            putInt("xp_total", s.xpTotal)
         }.apply()
         _state.value = s
     }
@@ -243,6 +260,23 @@ class SettingsStore(context: Context, val profileId: String = "default") {
     }
 
     fun refreshToday() { _today.value = readToday() }
+
+    // ---------- 연습 경험치 (프로필별) ----------
+
+    private val _todayXp = MutableStateFlow(readTodayXp())
+    val todayXp: StateFlow<Int> = _todayXp
+
+    private fun readTodayXp(): Int =
+        if (prefs.getString("xp_day", "") == LocalDate.now().toString()) prefs.getInt("xp_today", 0) else 0
+
+    @Synchronized
+    fun addXp(n: Int) {
+        if (n <= 0) return
+        val today = readTodayXp() + n
+        prefs.edit().putString("xp_day", LocalDate.now().toString()).putInt("xp_today", today).apply()
+        _todayXp.value = today
+        update { it.copy(xpTotal = it.xpTotal + n) }
+    }
 }
 
 /** AI에게 알려줄 학습자 수준 설명 */
