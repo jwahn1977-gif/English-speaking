@@ -1,7 +1,7 @@
 package com.jwahn.englishspeaking.data.db
 
 /**
- * 분야별 학습 (자체 제작): 여행 · 비즈니스 · 회의 · 자동차 엔지니어링 · 조선·해양 · 제조·품질.
+ * 분야별 학습 (자체 제작): 여행 · 비즈니스 · 회의 · 자동차 엔지니어링 · CAE 엔지니어링 · 조선·해양 · 제조·품질.
  * 분야마다 전문 단어(단어장 챕터), 쉐도잉·듣기용 현장 문장, 핵심 패턴, AI 롤플레이 시나리오가 있다.
  * 단어 형식: 단어|발음기호|뜻|예문|예문 해석|이모지
  */
@@ -309,6 +309,75 @@ object FieldContent {
         ),
     )
 
+    val cae = Field(
+        "CAE", "🖥️", "CAE 엔지니어링", "구조·충돌·NVH·유동 해석, 메쉬·경계 조건, 시험 상관성 (설계팀·시험팀·협력사)",
+        "CAE (computer-aided engineering) simulation for vehicles and machines: FEA, crash, NVH, fatigue, CFD, meshing, boundary conditions and correlation with physical tests",
+        "cae",
+        """
+        simulation|ˌsɪmjəˈleɪʃən|해석, 시뮬레이션|The simulation shows high stress near the bracket.|해석 결과 브래킷 근처에 응력이 높게 나와요.|🖥️
+        finite element analysis|ˈfaɪnaɪt ˈelɪmənt əˈnæləsɪs|유한요소해석 (FEA)|We ran a finite element analysis on the new subframe.|새 서브프레임에 유한요소해석을 돌렸어요.|🧮
+        mesh|meʃ|메쉬 (해석용 격자)|The mesh is too coarse around the weld line.|용접선 주변 메쉬가 너무 성겨요.|🕸️
+        element size|ˈelɪmənt saɪz|요소 크기|Please use an element size of five millimeters.|요소 크기는 5mm로 해 주세요.|📐
+        boundary condition|ˈbaʊndəri kənˈdɪʃən|경계 조건|Check the boundary conditions before you submit the job.|해석을 돌리기 전에 경계 조건을 확인하세요.|🔒
+        load case|ˈloʊd keɪs|하중 조건 (로드 케이스)|We have twelve load cases for the durability analysis.|내구 해석에는 하중 조건이 12개 있어요.|🏋️
+        stress|stres|응력|The maximum stress exceeds the yield strength.|최대 응력이 항복 강도를 넘어요.|📈
+        strain|streɪn|변형률|The plastic strain is concentrated at the corner.|소성 변형률이 모서리에 집중돼요.|〰️
+        displacement|dɪsˈpleɪsmənt|변위|The maximum displacement is two millimeters.|최대 변위는 2mm예요.|↔️
+        stiffness|ˈstɪfnəs|강성|We need to increase the torsional stiffness of the body.|차체 비틀림 강성을 높여야 해요.|🧱
+        natural frequency|ˈnætʃərəl ˈfriːkwənsi|고유 진동수|The first natural frequency is close to the engine idle frequency.|1차 고유 진동수가 엔진 공회전 주파수에 가까워요.|🎵
+        mode shape|ˈmoʊd ʃeɪp|모드 형상|Let's look at the mode shape of the steering column.|스티어링 칼럼의 모드 형상을 봅시다.|🌀
+        fatigue life|fəˈtiːɡ laɪf|피로 수명|The predicted fatigue life is below the target.|예측 피로 수명이 목표보다 낮아요.|⏳
+        crash simulation|ˈkræʃ ˌsɪmjəˈleɪʃən|충돌 해석|The crash simulation predicts intrusion into the cabin.|충돌 해석에서 실내 침입이 예측돼요.|💥
+        CFD|ˌsiː ef ˈdiː|전산 유체 해석|We used CFD to optimize the cooling airflow.|냉각 공기 흐름을 최적화하려고 CFD를 썼어요.|🌬️
+        solver|ˈsɑːlvər|솔버 (해석 계산 프로그램)|The solver stopped because of a negative volume error.|음수 체적 오류로 솔버가 멈췄어요.|⚙️
+        convergence|kənˈvɜːrdʒəns|수렴|The analysis did not reach convergence.|해석이 수렴하지 않았어요.|🎯
+        correlation|ˌkɔːrəˈleɪʃən|(시험과 해석의) 상관성|The correlation between test and simulation is good.|시험과 해석의 상관성이 좋아요.|🔗
+        material property|məˈtɪriəl ˈprɑːpərti|물성치|Which material properties did you use for this plastic?|이 플라스틱에 어떤 물성치를 썼나요?|🧪
+        contact|ˈkɑːntækt|접촉 (조건)|The contact between the two parts is not defined.|두 부품 사이 접촉이 정의되지 않았어요.|🤝
+        safety factor|ˈseɪfti ˈfæktər|안전율|The safety factor is only one point two.|안전율이 1.2밖에 안 돼요.|🛡️
+        design optimization|dɪˈzaɪn ˌɑːptɪməˈzeɪʃən|설계 최적화|Design optimization reduced the weight by fifteen percent.|설계 최적화로 무게를 15% 줄였어요.|✂️
+        hot spot|ˈhɑːt spɑːt|응력 집중부 (핫스팟)|There is a hot spot near the mounting hole.|장착 구멍 근처에 응력 집중부가 있어요.|🔥
+        """,
+        listOf(
+            "The simulation shows a stress concentration near the mounting hole, so we should add a rib there." to "해석 결과 장착 구멍 근처에 응력 집중이 있어서 그곳에 리브를 추가해야 해요.",
+            "Before we compare the results, could you check that the boundary conditions match the physical test?" to "결과를 비교하기 전에 경계 조건이 실제 시험과 같은지 확인해 주시겠어요?",
+            "The mesh around the weld line is too coarse, so the peak stress may be underestimated." to "용접선 주변 메쉬가 너무 성겨서 최대 응력이 낮게 나왔을 수 있어요.",
+            "The first natural frequency of the bracket is too close to the engine excitation frequency." to "브래킷의 1차 고유 진동수가 엔진 가진 주파수에 너무 가까워요.",
+            "Our crash simulation correlates well with the test, but the intrusion at the door is still higher." to "충돌 해석이 시험과 잘 맞지만 도어 쪽 침입량은 여전히 더 커요.",
+            "The analysis did not converge, so I'm going to refine the contact settings and run it again." to "해석이 수렴하지 않아서 접촉 설정을 다듬고 다시 돌려 볼게요.",
+            "Based on the fatigue analysis, the predicted life of this part is below the target." to "피로 해석 결과 이 부품의 예측 수명이 목표보다 낮아요.",
+            "If we change the thickness from two to two point five millimeters, the stiffness will improve a lot." to "두께를 2mm에서 2.5mm로 바꾸면 강성이 크게 좋아질 거예요.",
+        ),
+        listOf(
+            p("The simulation shows ~", "해석 결과 ~으로 나와요", "CAE 엔지니어링",
+                "The simulation shows high stress at the corner." to "해석 결과 모서리에 응력이 높게 나와요.",
+                "The simulation shows that the part is safe." to "해석 결과 그 부품은 안전한 것으로 나와요."),
+            p("Compared with the test, ~", "시험과 비교하면 ~", "CAE 엔지니어링",
+                "Compared with the test, the simulation is a little too stiff." to "시험과 비교하면 해석이 조금 더 강하게 나와요.",
+                "Compared with the test, the peak load is slightly lower." to "시험과 비교하면 최대 하중이 조금 낮아요."),
+            p("We assumed ~", "~라고 가정했어요", "CAE 엔지니어링",
+                "We assumed a fixed constraint at the bolt holes." to "볼트 구멍을 완전 고정으로 가정했어요.",
+                "We assumed the material is linear elastic." to "재료가 선형 탄성이라고 가정했어요."),
+            p("I'd recommend ~", "~하는 것을 추천해요", "CAE 엔지니어링",
+                "I'd recommend adding a rib here." to "여기에 리브를 추가하는 걸 추천해요.",
+                "I'd recommend refining the mesh first." to "먼저 메쉬를 더 촘촘하게 하는 걸 추천해요."),
+        ),
+        listOf(
+            scenario("CAE", "설계팀에 해석 결과 보고", "📊",
+                "a design engineer named Kevin who owns the part and wants a quick answer about whether his design passes",
+                "The learner, a CAE engineer, reports simulation results: explains the model and load cases, compares results with targets, points out hot spots and proposes design changes. Use realistic CAE terms.",
+                "해석 조건 설명하기\n결과와 목표 비교하기\n설계 변경 제안하기"),
+            scenario("CAE", "시험·해석 상관성 회의", "🔗",
+                "a test engineer named Anna whose physical test results do not match the learner's simulation",
+                "Discuss why the test and the simulation differ (boundary conditions, material data, mesh, contact) and agree on how to improve the correlation.",
+                "차이 설명하기\n원인 가설 말하기\n다음 확인 사항 정하기"),
+            scenario("CAE", "해외 협력사와 해석 조건 협의", "🌏",
+                "Dr. Becker, a CAE specialist at an overseas engineering partner",
+                "Agree on analysis conditions with a partner: mesh size, material models, load cases, solver settings and when the results will be delivered.",
+                "메쉬·물성치 조건 맞추기\n하중 조건 확인하기\n결과 제출 일정 정하기"),
+        ),
+    )
+
     val shipbuilding = Field(
         "SHIPBUILDING", "🚢", "조선·해양", "선주·선급 대응, 공정 진척, 시운전·인도", "shipbuilding and offshore: ship owners, classification surveys, block erection, outfitting, sea trials and delivery",
         "ship",
@@ -435,7 +504,7 @@ object FieldContent {
         ),
     )
 
-    val all: List<Field> = listOf(travel, business, meeting, automotive, shipbuilding, manufacturing)
+    val all: List<Field> = listOf(travel, business, meeting, automotive, cae, shipbuilding, manufacturing)
 
     fun byId(id: String?): Field? = all.firstOrNull { it.id == id }
 

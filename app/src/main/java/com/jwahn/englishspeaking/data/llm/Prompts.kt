@@ -138,7 +138,7 @@ JSON only: {"sentences": [{"en": "...", "ko": "..."}]}
 """.trimIndent()
 
     /** 업무 분야 롤플레이 (현장 용어를 쓰게 한다) */
-    val WORK_CATEGORIES = setOf("BUSINESS", "MEETING", "AUTOMOTIVE", "SHIPBUILDING", "MANUFACTURING")
+    val WORK_CATEGORIES = setOf("BUSINESS", "MEETING", "AUTOMOTIVE", "CAE", "SHIPBUILDING", "MANUFACTURING")
 
     fun fieldSentences(topic: String, level: String) = """
 Write 5 natural English sentences that people really say in this field: $topic.

@@ -190,7 +190,7 @@ fun HomeScreen(nav: Nav) {
             SectionTitle("바로 시작")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickAction("🗣️", "AI 튜터와 대화", "상황별 롤플레이·비즈니스·OPIc 연습") { nav.tab("tutor") }
-                QuickAction("🏢", "분야별 학습", "여행 · 비즈니스 · 회의 · 자동차 엔지니어링 · 조선·해양 · 제조·품질") { nav.fields() }
+                QuickAction("🏢", "분야별 학습", "여행 · 비즈니스 · 회의 · 자동차 · CAE · 조선·해양 · 제조·품질") { nav.fields() }
                 QuickAction("🎧", "쉐도잉 트레이너", "듣기 → 보며 따라 말하기 → 안 보고 말하기 3단계") { nav.sentences("shadow") }
                 QuickAction("👂", "듣기 훈련", "연속 듣기 · 받아쓰기 · 듣고 뜻 고르기 · 빈칸 듣기") { nav.tab("practice") }
                 QuickAction("🧱", "긴 문장 쌓기", "끝에서부터 조금씩 늘려 말하면 긴 문장도 술술") { nav.longList() }

@@ -68,6 +68,7 @@ val categories = linkedMapOf(
     "MEETING" to "회의",
     "TRAVEL" to "여행",
     "AUTOMOTIVE" to "자동차",
+    "CAE" to "CAE",
     "SHIPBUILDING" to "조선·해양",
     "MANUFACTURING" to "제조·품질",
     "OPIC" to "OPIc",

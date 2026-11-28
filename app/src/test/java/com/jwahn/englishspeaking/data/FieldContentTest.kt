@@ -22,7 +22,7 @@ class FieldContentTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
 
     @Test fun every_field_has_complete_content() {
-        assertEquals(listOf("TRAVEL", "BUSINESS", "MEETING", "AUTOMOTIVE", "SHIPBUILDING", "MANUFACTURING"), FieldContent.all.map { it.id })
+        assertEquals(listOf("TRAVEL", "BUSINESS", "MEETING", "AUTOMOTIVE", "CAE", "SHIPBUILDING", "MANUFACTURING"), FieldContent.all.map { it.id })
         FieldContent.all.forEach { f ->
             val words = f.words()
             assertTrue("${f.id} 단어 ${words.size}", words.size >= 18)
@@ -63,6 +63,8 @@ class FieldContentTest {
         val scenarios = db.tutor().allScenarios()
         assertTrue(scenarios.any { it.category == "SHIPBUILDING" && it.title == "시운전 브리핑" })
         assertTrue(scenarios.any { it.category == "AUTOMOTIVE" && it.title == "불량 원인 분석 보고 (8D)" })
+        assertTrue(scenarios.any { it.category == "CAE" && it.title == "시험·해석 상관성 회의" })
+        assertTrue(db.patterns().allOnce().any { it.template == "Compared with the test, ~" && it.category == "CAE 엔지니어링" })
         val patternCount = db.patterns().allOnce().size
         assertTrue(db.patterns().allOnce().any { it.template == "The root cause was ~" && it.category == "자동차 엔지니어링" })
 

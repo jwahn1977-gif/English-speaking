@@ -117,7 +117,7 @@ fun PracticeHubScreen(nav: Nav) {
                     LinearProgressIndicator(progress = { Xp.progressInLevel(s.xpTotal) }, modifier = Modifier.fillMaxWidth())
                 }
             }
-            HubCard("🏢", "분야별 학습", "여행 · 비즈니스 · 회의 · 자동차 엔지니어링 · 조선·해양 · 제조·품질 단어와 현장 문장, 롤플레이") { nav.fields() }
+            HubCard("🏢", "분야별 학습", "여행 · 비즈니스 · 회의 · 자동차 · CAE · 조선·해양 · 제조·품질 단어와 현장 문장, 롤플레이") { nav.fields() }
             SectionTitle("말하기 강화")
             HubCard("🎧", "쉐도잉 트레이너", "듣기 → 보며 따라 말하기 → 안 보고 말하기 3단계. 실시간 자막, 점점 빠르게, 겹쳐 말하기, 내 목소리 녹음 비교") { nav.sentences("shadow") }
             HubCard("🧱", "긴 문장 쌓기", "긴 문장을 끝에서부터 조금씩 늘려 가며 따라 말해요. 어려운 문장도 술술!") { nav.longList() }
