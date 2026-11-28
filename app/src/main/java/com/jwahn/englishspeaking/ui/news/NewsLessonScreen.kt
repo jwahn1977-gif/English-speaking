@@ -1,5 +1,8 @@
 package com.jwahn.englishspeaking.ui.news
 
+import com.jwahn.englishspeaking.ui.practice.Purpose
+import com.jwahn.englishspeaking.ui.practice.startPractice
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +30,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -154,6 +158,13 @@ fun NewsLessonScreen(nav: Nav, id: Long) {
                                 Text(l.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 if (l.titleKo.isNotBlank()) Text(l.titleKo, style = MaterialTheme.typography.bodyMedium)
                                 if (l.summaryKo.isNotBlank()) Text(l.summaryKo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // 이 기사로 쉐도잉·받아쓰기
+                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val pairs = l.sentences.map { it.en to it.ko }
+                                    FilledTonalButton(onClick = { player.pause(); startPractice(nav, Purpose.SHADOW, pairs, index, "📰 뉴스") }) { Text("🎧 쉐도잉 트레이너") }
+                                    FilledTonalButton(onClick = { player.pause(); startPractice(nav, Purpose.DICTATION, pairs, index, "📰 뉴스") }) { Text("✍️ 받아쓰기") }
+                                    FilledTonalButton(onClick = { player.pause(); startPractice(nav, Purpose.MEANING, pairs, index, "📰 뉴스") }) { Text("🤔 뜻 고르기") }
+                                }
                             }
                         }
                         itemsIndexed(l.sentences) { i, s ->
@@ -218,6 +229,8 @@ fun NewsLessonScreen(nav: Nav, id: Long) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0.7f, 0.85f, 1.0f, 1.2f).forEach { r -> FilterChip(ps.rate == r, { player.setRate(r) }, { Text("${r}x") }) }
                         listOf(1, 2, 3).forEach { n -> FilterChip(ps.repeat == n, { player.setRepeat(n) }, { Text("${n}회 반복") }) }
+                        FilterChip(ps.speakPause, { player.setSpeakPause(!ps.speakPause) }, { Text("🗣️ 따라 말할 틈") })
+                        FilterChip(ps.mixAccents, { player.setMixAccents(!ps.mixAccents) }, { Text("🌏 억양 섞기") })
                         FilterChip(showEn, { showEn = !showEn }, { Text("영어 자막") })
                         FilterChip(showKo, { showKo = !showKo }, { Text("한국어") })
                     }

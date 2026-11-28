@@ -90,6 +90,41 @@ class NewsPlayerTest {
         assertFalse(p.state.value.active)
     }
 
+    @Test fun mix_accents_passes_sentence_index_and_speak_pause_waits() {
+        val calls = mutableListOf<Triple<String, Int, Boolean>>()
+        val p = NewsPlayer(
+            scope = scope,
+            speaker = object : Speaker {
+                override suspend fun speak(text: String, rate: Float) { error("speakAt를 써야 함") }
+                override suspend fun speakAt(text: String, rate: Float, index: Int, mixAccents: Boolean) { calls += Triple(text, index, mixAccents); delay(1000) }
+            },
+            stopSpeech = {},
+            gapMs = 0,
+        )
+        p.load(NewsPlayer.PRACTICE_ID, "연속 듣기", listOf("One two three four.", "Five."), 0, 1f)
+        assertTrue(p.state.value.active)
+        p.setMixAccents(true)
+        p.setSpeakPause(true)
+        p.play()
+        scope.runCurrent()
+        // 첫 문장(4단어)을 읽고 나서 따라 말할 틈: 4 × 450 + 600 = 2400ms
+        assertEquals(2400L, p.pauseFor("One two three four.", 1f))
+        scope.advanceTimeBy(1000 + 2300)
+        assertEquals(1, calls.size)
+        scope.advanceUntilIdle()
+        assertEquals(listOf(Triple("One two three four.", 0, true), Triple("Five.", 1, true)), calls)
+        // 다른 목록을 올리면 억양 섞기는 꺼지고, 따라 말할 틈은 유지
+        p.load(3, "news", listOf("A."), 0, 1f)
+        assertFalse(p.state.value.mixAccents)
+        assertTrue(p.state.value.speakPause)
+    }
+
+    @Test fun voice_mix_rotates_accents_and_genders() {
+        val specs = (0 until 8).map { com.jwahn.englishspeaking.speech.VoiceMix.at(it) }
+        assertEquals(listOf("US", "GB", "AU", "IN", "US", "GB", "AU", "IN"), specs.map { it.accent!!.name })
+        assertEquals(listOf("FEMALE", "MALE", "FEMALE", "MALE", "MALE", "FEMALE", "MALE", "FEMALE"), specs.map { it.gender!!.name })
+    }
+
     @Test fun reminder_delay_and_message() {
         val now = LocalDateTime.of(2026, 11, 8, 19, 30)
         assertEquals(Duration.ofMinutes(30), Reminder.delayUntil(20, 0, now))

@@ -139,7 +139,7 @@ fun NewsScreen(nav: Nav) {
         },
     ) { mod ->
         Column(mod) {
-            NowPlayingBar(onOpen = { nav.newsLesson(it) })
+            NowPlayingBar(onOpen = { nav.openPlaying(it) })
             TabRow(selectedTabIndex = tab) {
                 Tab(tab == 0, { tab = 0 }, text = { Text("최신 뉴스") })
                 Tab(tab == 1, { tab = 1 }, text = { Text("들은 기사 (${lessons.size})") })

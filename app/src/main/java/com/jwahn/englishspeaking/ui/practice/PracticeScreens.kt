@@ -86,6 +86,10 @@ import kotlinx.coroutines.launch
 /** 연습 화면끼리 넘겨주는 문장 목록 (영어, 한국어) */
 object PracticeQueue {
     var items: List<Pair<String, String>> = emptyList()
+    /** 어디서 고른 목록인지 (예: "🚗 자동차 엔지니어링") */
+    var title: String = ""
+    /** 연속 듣기로 플레이어에 올린 목록 (한국어 뜻 표시용) */
+    var listening: List<Pair<String, String>> = emptyList()
 }
 
 private const val PASS = 70
@@ -113,10 +117,16 @@ fun PracticeHubScreen(nav: Nav) {
                     LinearProgressIndicator(progress = { Xp.progressInLevel(s.xpTotal) }, modifier = Modifier.fillMaxWidth())
                 }
             }
-            SectionTitle("말하기 연습")
+            HubCard("🏢", "분야별 학습", "여행 · 비즈니스 · 회의 · 자동차 엔지니어링 · 조선·해양 · 제조·품질 단어와 현장 문장, 롤플레이") { nav.fields() }
+            SectionTitle("말하기 강화")
+            HubCard("🎧", "쉐도잉 트레이너", "듣기 → 보며 따라 말하기 → 안 보고 말하기 3단계. 실시간 자막, 점점 빠르게, 겹쳐 말하기, 내 목소리 녹음 비교") { nav.sentences("shadow") }
             HubCard("🧱", "긴 문장 쌓기", "긴 문장을 끝에서부터 조금씩 늘려 가며 따라 말해요. 어려운 문장도 술술!") { nav.longList() }
-            HubCard("🎧", "자동 쉐도잉", "듣고 → 바로 따라 말하기가 자동으로 이어져요. 손을 안 대도 돼요.") { nav.longList(auto = true) }
             HubCard("⚡", "패턴 드릴", "한국어를 보고 패턴으로 빠르게 영어 문장 만들기. 연속 정답 콤보에 도전!") { nav.drill() }
+            SectionTitle("듣기 훈련")
+            HubCard("👂", "연속 듣기", "목록을 이어서 들어요. 화면이 꺼져도 재생 · 따라 말할 틈 · 여러 나라 억양") { nav.sentences("continuous") }
+            HubCard("✍️", "받아쓰기", "듣고 들리는 대로 쓰면 틀린 단어를 색으로 알려 줘요") { nav.sentences("dictation") }
+            HubCard("🤔", "듣고 뜻 고르기", "글자 없이 듣기만 하고 알맞은 뜻 고르기") { nav.sentences("meaning") }
+            HubCard("🔤", "빈칸 듣기", "듣고 빈칸에 들어갈 단어 고르기") { nav.sentences("blank") }
             SectionTitle("말하지 않고 연습")
             HubCard("🧩", "문장 블록 맞추기", "단어 블록을 눌러 순서대로 문장을 완성해요. 지하철에서도 OK") { nav.scramble() }
             SectionTitle("모음")
@@ -142,83 +152,7 @@ private fun HubCard(emoji: String, title: String, sub: String, onClick: () -> Un
     }
 }
 
-// ------------------------------------------------------------------ 긴 문장 목록
-
-@Composable
-fun LongListScreen(nav: Nav, auto: Boolean) {
-    val c = LocalContainer.current
-    val s by c.settings.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableIntStateOf(if (s.isBeginner) 0 else 1) }
-    var aiTopic by rememberSaveable { mutableStateOf("") }
-    var aiItems by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val newsItems by produceState<List<Pair<String, String>>>(emptyList()) {
-        // 들었던 뉴스에서 12단어 이상 문장
-        val lessons = c.db.news().recentLessonsOnce()
-        value = lessons.flatMap { l ->
-            JsonText.parseObject(l.json)?.objs("sentences").orEmpty().map { it.str("en") to it.str("ko") }
-        }.filter { it.first.split(" ").size >= 12 }.distinctBy { it.first }.take(40)
-    }
-    val tabs = listOf("쉬움", "보통", "어려움", "뉴스", "AI로 만들기")
-    val list: List<Pair<String, String>> = when (tab) {
-        0, 1, 2 -> LongSentences.all.filter { it.level == tab + 1 }.map { it.en to it.ko }
-        3 -> newsItems
-        else -> aiItems
-    }
-
-    Screen(if (auto) "자동 쉐도잉" else "긴 문장 쌓기", onBack = nav::back) { mod ->
-        LazyColumn(mod.padding(horizontal = 16.dp)) {
-            item {
-                Text(
-                    if (auto) "문장을 고르면 듣기 → 따라 말하기가 자동으로 이어져요. 끝부분부터 조금씩 늘려 가요."
-                    else "문장을 고르면 끝부분부터 조금씩 늘려 가며 따라 말해요. 70점 이상이면 다음 단계로!",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tabs.forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, { Text(t) }) }
-                }
-                if (tab == 3 && list.isEmpty()) Text("뉴스 듣기에서 기사를 들으면 긴 문장이 여기에 모여요.", Modifier.padding(8.dp))
-                if (tab == 4) {
-                    OutlinedTextField(aiTopic, { aiTopic = it }, label = { Text("주제 (예: 회의, 여행, 아이 학교)") }, modifier = Modifier.fillMaxWidth())
-                    Button(
-                        enabled = aiTopic.isNotBlank() && !loading && s.anyConnected,
-                        onClick = {
-                            loading = true; error = null
-                            scope.launch {
-                                runCatching {
-                                    c.llm.quickJson(Prompts.longSentences(aiTopic, s.levelPromptShort()), 2500)
-                                }.onSuccess { o -> aiItems = o.objs("sentences").map { it.str("en") to it.str("ko") }.filter { it.first.isNotBlank() } }
-                                    .onFailure { error = it.message }
-                                loading = false
-                            }
-                        },
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    ) { Text("긴 문장 5개 만들기") }
-                    if (!s.anyConnected) Text("AI 연결(설정 → Gemini 무료 키)이 필요해요.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    if (loading) Loading()
-                    error?.let { ErrorCard(it, onSettings = nav::settings) }
-                }
-            }
-            itemsIndexed(list) { i, (en, ko) ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClickLabel = "이 문장 연습") {
-                    PracticeQueue.items = list
-                    nav.longPractice(i, auto)
-                }) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(en, fontWeight = FontWeight.SemiBold)
-                        if (ko.isNotBlank()) Text(ko, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${en.split(" ").size}단어 · ${BuildUp.steps(en).size}단계", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(24.dp)) }
-        }
-    }
-}
-
-private fun com.jwahn.englishspeaking.data.settings.AppSettings.levelPromptShort() = when (learner) {
+internal fun com.jwahn.englishspeaking.data.settings.AppSettings.levelPromptShort() = when (learner) {
     com.jwahn.englishspeaking.data.settings.Learner.KIDS -> "child, very easy"
     com.jwahn.englishspeaking.data.settings.Learner.STARTER, com.jwahn.englishspeaking.data.settings.Learner.BASIC -> "beginner (A2)"
     com.jwahn.englishspeaking.data.settings.Learner.INTERMEDIATE -> "intermediate (B1-B2)"
@@ -328,12 +262,14 @@ fun LongPracticeScreen(nav: Nav, startIndex: Int, autoStart: Boolean) {
 private data class DrillItem(val patternId: Long, val template: String, val meaning: String, val en: String, val ko: String)
 
 @Composable
-fun PatternDrillScreen(nav: Nav) {
+fun PatternDrillScreen(nav: Nav, category: String? = null) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val items by produceState<List<DrillItem>?>(null) {
         val now = System.currentTimeMillis()
-        val patterns = c.db.patterns().allOnce().sortedBy { if (it.box == 0 || it.nextDue <= now) 0 else 1 }
+        val patterns = c.db.patterns().allOnce()
+            .filter { category.isNullOrBlank() || it.category == category }
+            .sortedBy { if (it.box == 0 || it.nextDue <= now) 0 else 1 }
         value = patterns.flatMap { p ->
             c.db.patterns().examplesOnce(p.id).filter { it.ko.isNotBlank() }.map { DrillItem(p.id, p.template, p.meaningKo, it.en, it.ko) }
         }.shuffled().distinctBy { it.patternId to it.en }.take(10)
@@ -373,7 +309,7 @@ fun PatternDrillScreen(nav: Nav) {
         c.tts.speak(item.en)
     }
 
-    Screen("패턴 드릴", onBack = nav::back) { mod ->
+    Screen(if (category.isNullOrBlank()) "패턴 드릴" else "패턴 드릴 · $category", onBack = nav::back) { mod ->
         val list = items ?: return@Screen
         if (list.isEmpty()) { EmptyState("🧩", "연습할 패턴이 없어요", "패턴을 저장하면 드릴로 연습할 수 있어요.", mod); return@Screen }
         if (idx >= list.size) {

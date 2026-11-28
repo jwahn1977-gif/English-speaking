@@ -186,9 +186,9 @@ class Tts(context: Context) {
     }
 
     /** 끝까지 읽을 때까지 기다린다. 코루틴이 취소되면 (그 문장을 읽는 중일 때만) 읽기를 멈춘다. */
-    suspend fun speakAndWait(text: String, rateOverride: Float? = null) {
+    suspend fun speakAndWait(text: String, rateOverride: Float? = null, voice: VoiceSpec? = null) {
         suspendCancellableCoroutine { cont ->
-            val id = speakInternal(text, rateOverride, { if (cont.isActive) cont.resumeWith(Result.success(Unit)) }, fromPlayer = true)
+            val id = speakInternal(text, rateOverride, { if (cont.isActive) cont.resumeWith(Result.success(Unit)) }, fromPlayer = true, spec = voice)
             cont.invokeOnCancellation { main.post { if (currentId == id) stop() } }
         }
     }

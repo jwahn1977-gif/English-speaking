@@ -88,6 +88,17 @@ enum class VoiceEngine(val label: String, val keyId: String?, val voices: List<T
 /** 한 번 읽기에 쓸 성우 (나라·성별·성우 이름). 비우면 설정값 */
 data class VoiceSpec(val accent: Accent? = null, val gender: Gender? = null, val voice: String? = null)
 
+/** 여러 나라 억양 섞어 듣기: 문장마다 나라와 성별을 바꿔 가며 읽는다 */
+object VoiceMix {
+    fun at(index: Int): VoiceSpec {
+        val i = index.coerceAtLeast(0)
+        val accent = Accent.entries[i % Accent.entries.size]
+        // 미국 여 → 영국 남 → 호주 여 → 인도 남 → 미국 남 → 영국 여 …
+        val gender = if ((i % 2 + i / Accent.entries.size) % 2 == 0) Gender.FEMALE else Gender.MALE
+        return VoiceSpec(accent = accent, gender = gender)
+    }
+}
+
 class VoiceException(message: String) : Exception(message)
 
 /**

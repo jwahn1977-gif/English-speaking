@@ -27,8 +27,10 @@ import java.util.concurrent.TimeUnit
 class AppContainer(app: Application, val profiles: Profiles = Profiles(app), val profileId: String = profiles.currentId) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = AppDatabase.create(app, profileId)
-    val repo = Repo(db)
+    val repo = Repo(db, app.getSharedPreferences("seed_$profileId", android.content.Context.MODE_PRIVATE))
     val settings = SettingsStore(app, profileId)
+    /** AI로 만든 연습 문장 (분야별) */
+    val sentences = com.jwahn.englishspeaking.data.settings.SentenceStore(app, profileId)
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -41,11 +43,16 @@ class AppContainer(app: Application, val profiles: Profiles = Profiles(app), val
     val tts = Tts(app).also { it.cloud = com.jwahn.englishspeaking.speech.CloudVoice(app, settings, http) }
     val newsPlayer = NewsPlayer(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
-        speaker = Speaker { text, rate -> tts.speakAndWait(text, rate) },
+        speaker = object : Speaker {
+            override suspend fun speak(text: String, rate: Float) = tts.speakAndWait(text, rate)
+            override suspend fun speakAt(text: String, rate: Float, index: Int, mixAccents: Boolean) =
+                tts.speakAndWait(text, rate, if (mixAccents) com.jwahn.englishspeaking.speech.VoiceMix.at(index) else null)
+        },
         stopSpeech = { tts.stop() },
         onSentenceDone = { lessonId, index ->
             repo.recordActivity(listened = 1)
-            db.news().updateLessonPosition(lessonId, index)
+            // 연습 탭의 연속 듣기(음수 번호)는 기사 위치를 저장하지 않는다
+            if (lessonId > 0) db.news().updateLessonPosition(lessonId, index)
         },
     )
 

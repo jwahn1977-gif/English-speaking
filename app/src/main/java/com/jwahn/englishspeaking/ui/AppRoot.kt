@@ -100,9 +100,18 @@ class Nav(private val nav: NavHostController) {
     }
     fun feeds() = go { nav.navigate("feeds") }
     fun today() = go { nav.navigate("today") }
-    fun longList(auto: Boolean = false) = go { nav.navigate("long_list?auto=$auto") }
+    /** 문장 목록 고르기. purpose: long / shadow / continuous / dictation / meaning / blank */
+    fun sentences(purpose: String, tab: String = "") = go { nav.navigate("sentences/$purpose?tab=${Uri.encode(tab)}") }
+    fun longList(auto: Boolean = false) = sentences(if (auto) "shadow" else "long")
     fun longPractice(index: Int, auto: Boolean) = go { nav.navigate("long/$index?auto=$auto") }
-    fun drill() = go { nav.navigate("drill") }
+    fun shadow(index: Int) = go { nav.navigate("shadow/$index") }
+    /** mode: continuous / dictation / meaning / blank. index -1 = 지금 듣는 목록 그대로 */
+    fun listen(mode: String, index: Int) = go { nav.navigate("listen/$mode/$index") }
+    fun fields() = go { nav.navigate("fields") }
+    fun field(id: String) = go { nav.navigate("field/$id") }
+    fun drill(category: String? = null) = go { nav.navigate(if (category.isNullOrBlank()) "drill" else "drill?cat=${Uri.encode(category)}") }
+    /** '지금 듣는 중' 바를 눌렀을 때: 뉴스 기사 또는 연습 탭 연속 듣기 */
+    fun openPlaying(lessonId: Long) = if (lessonId > 0) newsLesson(lessonId) else listen("continuous", -1)
     fun scramble() = go { nav.navigate("scramble") }
     fun patternLibrary() = go { nav.navigate("patterns") }
     fun handoffTutor(scenarioId: Long) = go { nav.navigate("handoff/$scenarioId") }
@@ -146,14 +155,30 @@ fun AppRoot(container: AppContainer) {
                 composable("onboarding") { OnboardingScreen(onDone = n::finishOnboarding, onLogin = { n.webChat(it) }) }
                 composable("today") { TodayScreen(n) }
                 composable("practice") { com.jwahn.englishspeaking.ui.practice.PracticeHubScreen(n) }
-                composable("long_list?auto={auto}", arguments = listOf(navArgument("auto") { type = NavType.BoolType; defaultValue = false })) { e ->
-                    com.jwahn.englishspeaking.ui.practice.LongListScreen(n, e.arguments?.getBoolean("auto") ?: false)
+                composable("sentences/{purpose}?tab={tab}", arguments = listOf(
+                    navArgument("purpose") { type = NavType.StringType },
+                    navArgument("tab") { type = NavType.StringType; defaultValue = "" },
+                )) { e ->
+                    com.jwahn.englishspeaking.ui.practice.SentencePickerScreen(n, e.arguments?.getString("purpose").orEmpty(), e.arguments?.getString("tab").orEmpty())
                 }
+                composable("shadow/{i}", arguments = listOf(navArgument("i") { type = NavType.IntType })) { e ->
+                    com.jwahn.englishspeaking.ui.practice.ShadowingScreen(n, e.arguments!!.getInt("i"))
+                }
+                composable("listen/{mode}/{i}", arguments = listOf(
+                    navArgument("mode") { type = NavType.StringType },
+                    navArgument("i") { type = NavType.IntType },
+                )) { e ->
+                    com.jwahn.englishspeaking.ui.practice.ListeningScreen(n, e.arguments?.getString("mode").orEmpty(), e.arguments!!.getInt("i"))
+                }
+                composable("fields") { com.jwahn.englishspeaking.ui.field.FieldHubScreen(n) }
+                composable("field/{id}") { e -> com.jwahn.englishspeaking.ui.field.FieldScreen(n, e.arguments?.getString("id").orEmpty()) }
                 composable(
                     "long/{i}?auto={auto}",
                     arguments = listOf(navArgument("i") { type = NavType.IntType }, navArgument("auto") { type = NavType.BoolType; defaultValue = false }),
                 ) { e -> com.jwahn.englishspeaking.ui.practice.LongPracticeScreen(n, e.arguments!!.getInt("i"), e.arguments!!.getBoolean("auto")) }
-                composable("drill") { com.jwahn.englishspeaking.ui.practice.PatternDrillScreen(n) }
+                composable("drill?cat={cat}", arguments = listOf(navArgument("cat") { type = NavType.StringType; defaultValue = "" })) { e ->
+                    com.jwahn.englishspeaking.ui.practice.PatternDrillScreen(n, e.arguments?.getString("cat").orEmpty().ifBlank { null })
+                }
                 composable("scramble") { com.jwahn.englishspeaking.ui.practice.ScrambleScreen(n) }
                 composable("webchat/{app}") { e ->
                     com.jwahn.englishspeaking.ui.handoff.WebChatScreen(n, e.arguments?.getString("app").orEmpty())

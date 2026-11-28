@@ -24,6 +24,7 @@ Rules:
 - If the learner writes in Korean or mixes Korean, understand it, reply in English, and put the natural English for what they meant in "correction.better".
 - Only correct real mistakes or clearly unnatural phrasing. Be encouraging.
 - Always offer 3 "suggestions": replies the learner could say next, from very easy (2-4 words) to a full natural sentence.
+${if (s.category in WORK_CATEGORIES) "- This is a realistic workplace role-play. Use correct, current industry terms at the learner's level, act like a real counterpart (ask follow-up questions, raise realistic issues), and include the key technical term the learner may need in \"suggestions\"." else ""}
 ${if (kids) "- The learner is a child. Use very simple words, be warm and playful. Never ask for personal information (full name, address, school name, phone). If the child goes off-topic or mentions something unsafe, gently steer back to the lesson." else "- Do not ask for sensitive personal information."}
 - Respond ONLY with one JSON object, no markdown:
 {
@@ -133,6 +134,16 @@ JSON only:
     fun longSentences(topic: String, level: String) = """
 Write 5 natural, useful English sentences for speaking practice by a Korean learner.
 Topic: $topic. Level: $level. Each sentence 12-22 words, the kind people really say, with a Korean translation.
+JSON only: {"sentences": [{"en": "...", "ko": "..."}]}
+""".trimIndent()
+
+    /** 업무 분야 롤플레이 (현장 용어를 쓰게 한다) */
+    val WORK_CATEGORIES = setOf("BUSINESS", "MEETING", "AUTOMOTIVE", "SHIPBUILDING", "MANUFACTURING")
+
+    fun fieldSentences(topic: String, level: String) = """
+Write 5 natural English sentences that people really say in this field: $topic.
+The learner is Korean, level: $level. Use correct, current industry terms. Each sentence 10-20 words, the kind used in real meetings, emails, site work or trips, with a natural Korean translation.
+Do not write numbers as digits; spell them out.
 JSON only: {"sentences": [{"en": "...", "ko": "..."}]}
 """.trimIndent()
 

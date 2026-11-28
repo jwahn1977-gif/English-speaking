@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import com.jwahn.englishspeaking.AppContainer
 import com.jwahn.englishspeaking.data.settings.AppSettings
 import com.jwahn.englishspeaking.data.settings.Learner
+import com.jwahn.englishspeaking.data.db.FieldContent
+import com.jwahn.englishspeaking.ui.practice.PracticeQueue
 import com.jwahn.englishspeaking.ui.Nav
 import com.jwahn.englishspeaking.ui.common.LocalContainer
 import com.jwahn.englishspeaking.ui.common.Screen
@@ -43,6 +45,8 @@ data class TodayPlan(
     val speakScenarioId: Long?,
     val speakTitle: String,
     val phrasesChapterId: Long?,
+    /** 분야 목표일 때 그 분야 (AI가 없으면 현장 문장 쉐도잉) */
+    val fieldId: String? = null,
 )
 
 /** 학습자 유형과 목표에 맞는 오늘 계획 */
@@ -53,12 +57,16 @@ suspend fun buildTodayPlan(c: AppContainer, s: AppSettings): TodayPlan {
         Learner.BASIC -> 1
         else -> 2
     }
-    val chapter = c.db.vocab().nextChapterToLearn(maxLevel) ?: c.db.vocab().nextChapterToLearn(2)
+    // 분야 목표(자동차·조선 등)면 그 분야 단어를 먼저
+    val field = FieldContent.forGoal(s.goal)
+    val fieldChapter = if (field != null && maxLevel >= 1) c.db.vocab().allChapters().firstOrNull { it.source == field.source }
+        ?.takeIf { c.db.vocab().newWords(it.id, 1).isNotEmpty() } else null
+    val chapter = fieldChapter ?: c.db.vocab().nextChapterToLearn(maxLevel) ?: c.db.vocab().nextChapterToLearn(2)
     val due = c.db.vocab().dueWords(now).size
     val patterns = c.db.patterns().due(now, 30).size + minOf(c.db.patterns().unstudied(5).size, 3)
     val category = when {
         s.learner == Learner.KIDS || s.goal == "kids" -> "KIDS"
-        s.goal == "work" -> "BUSINESS"
+        field != null -> field.tutorCategory
         s.goal == "test" -> "OPIC"
         s.learner == Learner.ADVANCED -> "ADVANCED"
         s.goal == "daily" -> "DAILY"
@@ -70,7 +78,7 @@ suspend fun buildTodayPlan(c: AppContainer, s: AppSettings): TodayPlan {
     val pick = pool.getOrNull((java.time.LocalDate.now().toEpochDay() % pool.size.coerceAtLeast(1)).toInt())
     val phrases = c.db.vocab().allChapters().firstOrNull { it.source == "beginner" && it.title.startsWith("생활 표현") }
     return TodayPlan(due, chapter?.id, chapter?.let { "${it.emoji} ${it.title}" }.orEmpty(), patterns,
-        pick?.id, pick?.let { "${it.emoji} ${it.title}" }.orEmpty(), phrases?.id)
+        pick?.id, pick?.let { "${it.emoji} ${it.title}" }.orEmpty(), phrases?.id, field?.id)
 }
 
 @Composable
@@ -94,7 +102,14 @@ fun TodayScreen(nav: Nav) {
             Step("pattern", "🧩", "패턴 말하기", if (p.patternCount > 0) "한국어를 보고 영어로 말하기" else "연습할 패턴이 없어요",
                 p.patternCount == 0) { nav.patternReview() },
             if (speakWithAi) Step("speak", "🗣️", "AI와 3번 주고받기", p.speakTitle, false) { nav.chat(p.speakScenarioId!!) }
-            else Step("speak", "💬", "생활 표현 따라 말하기", "AI 없이 통째로 외우는 문장", p.phrasesChapterId == null) {
+            else FieldContent.byId(p.fieldId)?.let { f ->
+                Step("speak", "🎧", "현장 문장 쉐도잉", "${f.emoji} ${f.label} 문장 3개 · 듣기 → 따라 말하기", false) {
+                    val day = (java.time.LocalDate.now().toEpochDay() % f.sentences.size).toInt()
+                    PracticeQueue.items = (f.sentences.drop(day) + f.sentences.take(day)).take(3)
+                    PracticeQueue.title = "${f.emoji} ${f.label}"
+                    nav.shadow(0)
+                }
+            } ?: Step("speak", "💬", "생활 표현 따라 말하기", "AI 없이 통째로 외우는 문장", p.phrasesChapterId == null) {
                 p.phrasesChapterId?.let { nav.study("new", it) }
             },
         )

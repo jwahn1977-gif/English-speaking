@@ -42,10 +42,13 @@ import com.jwahn.englishspeaking.ui.common.LocalContainer
 import com.jwahn.englishspeaking.ui.settings.OpenRouterLoginCard
 import com.jwahn.englishspeaking.ui.settings.PRIVACY_NOTE
 
-private val goals = listOf(
-    "travel" to "✈️ 여행", "daily" to "💬 일상 대화", "work" to "💼 업무", "test" to "📝 시험(OPIc)",
+/** 학습 목표 (설정에서도 바꿀 수 있다). 분야 목표는 분야별 학습과 오늘의 공부에 반영된다 */
+val goalOptions = listOf(
+    "travel" to "✈️ 여행", "daily" to "💬 일상 대화", "work" to "💼 업무·비즈니스", "meeting" to "🗣️ 영어 회의",
+    "auto" to "🚗 자동차 엔지니어링", "ship" to "🚢 조선·해양", "mfg" to "🏭 제조·품질", "test" to "📝 시험(OPIc)",
     "kids" to "🎒 아이 공부", "news" to "📰 뉴스 듣기",
 )
+private val goals = goalOptions
 
 /** 첫 실행 안내: 누가 쓰는지, 목표, 글자 크기·속도, AI 연결(선택) */
 @Composable

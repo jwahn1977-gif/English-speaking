@@ -158,6 +158,15 @@ fun SettingsScreen(nav: Nav) {
             DisplaySection()
 
             SectionTitle("학습 설정")
+            Text("학습 목표 (분야)", fontWeight = FontWeight.SemiBold)
+            Text("고른 분야의 단어·현장 문장·롤플레이가 오늘의 공부와 분야별 학습에 먼저 나와요.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                com.jwahn.englishspeaking.ui.home.goalOptions.forEach { (k, label) ->
+                    FilterChip(selected = s.goal == k, onClick = { c.settings.update { it.copy(goal = k) } }, label = { Text(label) })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Text("읽기 속도: ${"%.1f".format(s.ttsRate)}배")
             Slider(
                 value = s.ttsRate, onValueChange = { v -> c.settings.update { it.copy(ttsRate = (v * 10).toInt() / 10f) } },

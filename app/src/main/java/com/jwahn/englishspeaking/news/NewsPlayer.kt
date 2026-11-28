@@ -11,6 +11,9 @@ import kotlinx.coroutines.launch
 /** 문장을 끝까지 읽고 돌아오는 음성 출력 (실제로는 TTS, 테스트에서는 가짜) */
 fun interface Speaker {
     suspend fun speak(text: String, rate: Float)
+
+    /** 몇 번째 문장인지 알려 주며 읽기 (여러 나라 억양 섞기용). 기본은 그냥 읽기 */
+    suspend fun speakAt(text: String, rate: Float, index: Int, mixAccents: Boolean) = speak(text, rate)
 }
 
 data class PlayerState(
@@ -21,6 +24,10 @@ data class PlayerState(
     val playing: Boolean = false,
     val rate: Float = 1.0f,
     val repeat: Int = 1,
+    /** 문장마다 다른 나라 억양으로 */
+    val mixAccents: Boolean = false,
+    /** 문장이 끝나면 따라 말할 시간만큼 쉬기 */
+    val speakPause: Boolean = false,
 ) {
     val active: Boolean get() = lessonId != 0L && sentences.isNotEmpty()
     val current: String get() = sentences.getOrElse(index) { "" }
@@ -53,6 +60,7 @@ class NewsPlayer(
             lessonId = lessonId, title = title, sentences = sentences,
             index = startIndex.coerceIn(0, (sentences.size - 1).coerceAtLeast(0)), rate = rate,
             repeat = _state.value.repeat,
+            speakPause = _state.value.speakPause,
         )
     }
 
@@ -65,8 +73,9 @@ class NewsPlayer(
                 val st = _state.value
                 val text = st.current
                 repeat(st.repeat) { r ->
-                    speaker.speak(text, st.rate)
+                    speaker.speakAt(text, st.rate, st.index, st.mixAccents)
                     if (r < st.repeat - 1) delay(repeatGapMs)
+                    if (_state.value.speakPause) delay(pauseFor(text, st.rate))
                 }
                 onSentenceDone(st.lessonId, st.index)
                 delay(gapMs)
@@ -106,11 +115,22 @@ class NewsPlayer(
 
     fun setRate(rate: Float) = _state.update { it.copy(rate = rate) }
     fun setRepeat(n: Int) = _state.update { it.copy(repeat = n.coerceIn(1, 5)) }
+    fun setMixAccents(on: Boolean) = _state.update { it.copy(mixAccents = on) }
+    fun setSpeakPause(on: Boolean) = _state.update { it.copy(speakPause = on) }
+
+    /** 따라 말하기에 필요한 시간: 단어당 약 0.45초 (속도가 느리면 더 길게) */
+    fun pauseFor(text: String, rate: Float): Long =
+        (text.split(Regex("\\s+")).count { it.isNotBlank() } * 450L / rate.coerceIn(0.5f, 2f)).toLong() + 600L
 
     /** 완전히 종료 (알림의 '닫기') */
     fun close() {
         pause()
         _state.value = PlayerState(repeat = _state.value.repeat)
+    }
+
+    companion object {
+        /** 연습 탭 '연속 듣기'에 쓰는 가짜 기사 번호 (뉴스 기사는 1부터) */
+        const val PRACTICE_ID = -1L
     }
 
     private fun setPlaying(p: Boolean) {

@@ -100,7 +100,7 @@ fun HomeScreen(nav: Nav) {
         },
     ) { mod ->
         Column(mod.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            com.jwahn.englishspeaking.ui.news.NowPlayingBar(onOpen = { nav.newsLesson(it) })
+            com.jwahn.englishspeaking.ui.news.NowPlayingBar(onOpen = { nav.openPlaying(it) })
             val todayDone by LocalContainer.current.settings.todayDone.collectAsState()
             Button(
                 onClick = nav::today,
@@ -190,9 +190,11 @@ fun HomeScreen(nav: Nav) {
             SectionTitle("바로 시작")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickAction("🗣️", "AI 튜터와 대화", "상황별 롤플레이·비즈니스·OPIc 연습") { nav.tab("tutor") }
+                QuickAction("🏢", "분야별 학습", "여행 · 비즈니스 · 회의 · 자동차 엔지니어링 · 조선·해양 · 제조·품질") { nav.fields() }
+                QuickAction("🎧", "쉐도잉 트레이너", "듣기 → 보며 따라 말하기 → 안 보고 말하기 3단계") { nav.sentences("shadow") }
+                QuickAction("👂", "듣기 훈련", "연속 듣기 · 받아쓰기 · 듣고 뜻 고르기 · 빈칸 듣기") { nav.tab("practice") }
                 QuickAction("🧱", "긴 문장 쌓기", "끝에서부터 조금씩 늘려 말하면 긴 문장도 술술") { nav.longList() }
-                QuickAction("⚡", "패턴 드릴 · 문장 블록", "콤보에 도전하며 빠르게 말하기, 블록으로 문장 완성") { nav.tab("practice") }
-                QuickAction("🎧", "뉴스 듣기", "실제 영어 뉴스를 문장별로 듣고 따라 말하기") { nav.tab("news") }
+                QuickAction("📰", "뉴스 듣기", "실제 영어 뉴스를 문장별로 듣고 따라 말하기") { nav.tab("news") }
                 QuickAction("✨", "AI로 단어장 만들기", "원하는 주제의 단어 세트를 바로 생성") { nav.wordGen() }
                 QuickAction("🧩", "AI로 패턴 만들기", "상황에 맞는 말하기 패턴을 생성해서 저장") { nav.patternGen() }
             }

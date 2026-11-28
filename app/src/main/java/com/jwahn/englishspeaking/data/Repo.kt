@@ -5,6 +5,7 @@ import com.jwahn.englishspeaking.data.db.AppDatabase
 import com.jwahn.englishspeaking.data.db.BeginnerSeed
 import com.jwahn.englishspeaking.data.db.ChapterEntity
 import com.jwahn.englishspeaking.data.db.DailyStatEntity
+import com.jwahn.englishspeaking.data.db.FieldContent
 import com.jwahn.englishspeaking.data.db.NewsFeedEntity
 import com.jwahn.englishspeaking.data.db.PatternEntity
 import com.jwahn.englishspeaking.data.db.PatternExampleEntity
@@ -87,7 +88,7 @@ data class BScenario(
 @Serializable
 data class BFeed(val name: String, val url: String)
 
-class Repo(val db: AppDatabase) {
+class Repo(val db: AppDatabase, private val seedMarks: android.content.SharedPreferences? = null) {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
@@ -114,6 +115,29 @@ class Repo(val db: AppDatabase) {
         }
         if (db.tutor().scenarioCount() == 0) Seed.scenarios.forEach { db.tutor().insertScenario(it) }
         if (db.news().feedCount() == 0) Seed.feeds.forEach { db.news().insertFeed(it) }
+        seedFields()
+    }
+
+    /**
+     * 분야별 학습 (v0.5에 추가). 기존 사용자에게도 한 번만 넣는다.
+     * 사용자가 지운 챕터·패턴이 다시 생기지 않도록 넣은 기록을 남긴다.
+     */
+    suspend fun seedFields() {
+        FieldContent.all.forEach { f ->
+            val mark = "field_${f.id}_v1"
+            if (seedMarks?.getBoolean(mark, false) == true) return@forEach
+            db.withTransaction {
+                if (db.vocab().chapterCountBySource(f.source) == 0) {
+                    val (c, words) = f.chapter()
+                    val id = db.vocab().insertChapter(c)
+                    db.vocab().insertWords(words.map { it.copy(chapterId = id) })
+                }
+                f.patterns.forEach { p -> savePattern(PatternDraft(p.template, p.meaning, p.examples, p.category), source = "builtin") }
+                val titles = db.tutor().allScenarios().map { it.title }.toSet()
+                f.scenarios.filter { it.title !in titles }.forEach { db.tutor().insertScenario(it) }
+            }
+            seedMarks?.edit()?.putBoolean(mark, true)?.apply()
+        }
     }
 
     // ---------- 패턴 ----------

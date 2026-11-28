@@ -554,6 +554,83 @@ class AppSmokeTest {
         waitText("뜻에 맞게 블록을 순서대로 눌러 보세요")
     }
 
+    private fun back() {
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    /** 분야별 학습(자동차) → 단어·롤플레이, 쉐도잉 3단계, 받아쓰기·뜻 고르기·빈칸 듣기, 연속 듣기 억양 섞기 */
+    @Test
+    fun field_learning_shadowing_and_listening() {
+        passOnboarding("자신 있어요")
+        container.settings.update { it.copy(goal = "auto") }
+        // AI 튜터에 분야 카테고리
+        tab("AI 튜터")
+        clickText("자동차")
+        waitText("협력사 설계 검토 회의")
+        tab("홈")
+        // 오늘의 공부: 분야 단어 + (AI 없으면) 현장 문장 쉐도잉
+        clickText("오늘의 공부 10분", substring = true)
+        waitText("현장 문장 쉐도잉", substring = true)
+        waitText("🚗 자동차 엔지니어링", substring = true)
+        back()
+
+        clickText("분야별 학습")
+        waitText("⭐ 내 목표", substring = true)
+        clickText("자동차 엔지니어링", substring = true)
+        scrollTo("협력사 설계 검토 회의")
+        waitText("협력사 설계 검토 회의")
+        runBlocking { assertEquals(1, container.db.vocab().chapterCountBySource("field:AUTOMOTIVE")) }
+
+        // 쉐도잉: ① 듣기 → ② 보며 말하기 → ③ 안 보고 말하기 → 완료
+        clickText("현장 문장 쉐도잉")
+        waitText("① 듣기")
+        waitText("We found that the noise comes from the rear suspension at speeds above eighty kilometers per hour.")
+        clickText("다음: 보면서 따라 말하기 ›")
+        waitText("보면서 따라 말하기")
+        clickText("😀 잘 따라 했어요")
+        waitText("🙈 안 보고 따라 말해 보세요")
+        clickText("😀 잘 따라 했어요")
+        waitText("이 문장 완료!")
+        assertEquals(15, container.settings.todayXp.value)
+        clickText("다음 문장 ›")
+        waitText("문장 2/8", substring = true)
+        back()
+
+        // 받아쓰기: 정확히 쓰면 100점
+        clickText("✍️ 받아쓰기")
+        waitText("✍️ 듣고 들리는 대로 써 보세요")
+        rule.onNode(hasSetTextAction()).performTextInput("we found that the noise comes from the rear suspension at speeds above eighty kilometers per hour")
+        clickText("확인")
+        waitText("100점")
+        back()
+
+        // 듣고 뜻 고르기
+        clickText("🤔 뜻 고르기")
+        waitText("🤔 잘 듣고 알맞은 뜻을 고르세요")
+        clickText("시속 80킬로미터 이상에서 소음이 뒤 서스펜션에서 나는 것을 확인했어요.")
+        waitText("✓ 정답!")
+        back()
+
+        // 빈칸 듣기
+        clickText("🔤 빈칸 듣기")
+        waitText("🔤 듣고 빈칸에 들어갈 단어를 고르세요")
+        waitText("_____", substring = true)
+        back(); back(); back()
+
+        // 연습 탭 → 연속 듣기 (조선·해양 목록) + 억양 섞기
+        tab("연습")
+        clickText("연속 듣기")
+        clickText("🚢 조선·해양")
+        clickText("👂 전체 8문장으로 시작")
+        waitText("연속 듣기 · 🚢 조선·해양")
+        val ps = container.newsPlayer.state.value
+        assertEquals(com.jwahn.englishspeaking.news.NewsPlayer.PRACTICE_ID, ps.lessonId)
+        assertEquals(8, ps.sentences.size)
+        clickText("🌏 억양 섞기")
+        assertTrue(container.newsPlayer.state.value.mixAccents)
+    }
+
     private fun findWebView(): android.webkit.WebView {
         fun search(v: android.view.View): android.webkit.WebView? = when (v) {
             is android.webkit.WebView -> v
