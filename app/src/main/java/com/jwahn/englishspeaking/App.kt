@@ -58,6 +58,8 @@ class AppContainer(private val app: Application, val profiles: Profiles = Profil
             override suspend fun speak(text: String, rate: Float) = tts.speakAndWait(text, rate)
             override suspend fun speakAt(text: String, rate: Float, index: Int, mixAccents: Boolean) =
                 tts.speakAndWait(text, rate, if (mixAccents) com.jwahn.englishspeaking.speech.VoiceMix.at(index) else null)
+            override fun prepare(text: String, index: Int, mixAccents: Boolean) =
+                tts.prefetch(text, if (mixAccents) com.jwahn.englishspeaking.speech.VoiceMix.at(index) else null)
         },
         stopSpeech = { tts.stop() },
         onSentenceDone = { lessonId, index ->
@@ -82,7 +84,7 @@ class AppContainer(private val app: Application, val profiles: Profiles = Profil
         settings.state.map { it.newsAutoCount }.distinctUntilChanged()
             .onEach { com.jwahn.englishspeaking.news.NewsDownloads.scheduleAuto(app, it) }.launchIn(scope)
         settings.state.onEach {
-            tts.rate = it.ttsRate; tts.voiceName = it.ttsVoice
+            tts.rate = it.ttsRate; tts.voiceName = it.ttsVoice; tts.instantStart = it.voiceInstantStart
             tts.accent = com.jwahn.englishspeaking.speech.Accent.of(it.voiceAccent)
         }.launchIn(scope)
         Notifications.ensureChannels(app)

@@ -6,7 +6,9 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -81,13 +83,41 @@ class Tts(context: Context) {
     private val _cloudError = MutableStateFlow<String?>(null)
     val cloudError: StateFlow<String?> = _cloudError
 
-    private fun playCloud(text: String, speed: Float, id: String, onDone: (() -> Unit)?, spec: VoiceSpec?, fallback: () -> Unit) {
-        val engine = cloud ?: return fallback()
-        cloudJob?.cancel()
-        cloudJob = scope.launch {
-            val file = runCatching { engine.fetch(text, spec) }
+    /** AI 성우 음성이 아직 없으면 기다리지 않고 휴대폰 음성으로 바로 읽기 (받는 음성은 다음을 위해 저장) */
+    var instantStart: Boolean = true
+
+    /** 받고 있는 음성 (같은 문장을 두 번 요청하지 않도록) */
+    private val inflight = java.util.concurrent.ConcurrentHashMap<String, Deferred<java.io.File?>>()
+
+    private fun fetchAsync(engine: CloudVoice, text: String, spec: VoiceSpec?): Deferred<java.io.File?> {
+        val k = engine.voiceId(spec) + "|" + text.trim()
+        inflight[k]?.takeIf { it.isActive }?.let { return it }
+        val d = scope.async {
+            runCatching { engine.fetch(text, spec) }
                 .onFailure { _cloudError.value = it.message }
                 .getOrNull()
+        }
+        inflight[k] = d
+        d.invokeOnCompletion { inflight.remove(k, d) }
+        return d
+    }
+
+    /** 곧 읽을 문장의 AI 성우 음성을 미리 받아 둔다 (이미 있으면 아무것도 안 함) */
+    fun prefetch(text: String, spec: VoiceSpec? = null) {
+        val engine = cloud ?: return
+        if (text.isBlank() || engine.enabled().not() || engine.isCached(text, spec)) return
+        fetchAsync(engine, text, spec)
+    }
+
+    private fun playCloud(text: String, speed: Float, id: String, onDone: (() -> Unit)?, spec: VoiceSpec?, instant: Boolean, fallback: () -> Unit) {
+        val engine = cloud ?: return fallback()
+        cloudJob?.cancel()
+        val cached = engine.isCached(text, spec)
+        val audio = fetchAsync(engine, text, spec)
+        // 뉴스 듣기: 아직 받지 못한 문장은 기다리지 않고 바로 휴대폰 음성으로 (받은 음성은 다음부터 사용)
+        if (!cached && instant) { fallback(); return }
+        cloudJob = scope.launch {
+            val file = audio.await()
             if (currentId != id) return@launch
             if (file == null) { fallback(); return@launch }
             _cloudError.value = null
@@ -180,7 +210,7 @@ class Tts(context: Context) {
         val action = deviceSpeak
         if (cloud?.enabled() == true) {
             callbacks.clear()
-            playCloud(text, rateOverride ?: rate, id, onDone, spec) { if (_ready.value) action() else pending += action }
+            playCloud(text, rateOverride ?: rate, id, onDone, spec, instant = fromPlayer && instantStart) { if (_ready.value) action() else pending += action }
         } else if (_ready.value) action() else pending += action
         return id
     }

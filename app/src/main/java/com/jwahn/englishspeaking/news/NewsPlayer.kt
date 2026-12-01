@@ -14,6 +14,9 @@ fun interface Speaker {
 
     /** 몇 번째 문장인지 알려 주며 읽기 (여러 나라 억양 섞기용). 기본은 그냥 읽기 */
     suspend fun speakAt(text: String, rate: Float, index: Int, mixAccents: Boolean) = speak(text, rate)
+
+    /** 곧 읽을 문장 음성을 미리 준비 (AI 성우 음성 받아 두기). 기본은 아무것도 안 함 */
+    fun prepare(text: String, index: Int, mixAccents: Boolean) {}
 }
 
 data class PlayerState(
@@ -62,6 +65,16 @@ class NewsPlayer(
             repeat = _state.value.repeat,
             speakPause = _state.value.speakPause,
         )
+        prepareAhead()
+    }
+
+    /** 지금 문장과 다음 몇 문장의 음성을 미리 받아, 재생 버튼을 누르면 바로 나오게 한다 */
+    private fun prepareAhead(count: Int = PREFETCH_AHEAD) {
+        val s = _state.value
+        if (!s.active) return
+        for (i in s.index until (s.index + count).coerceAtMost(s.sentences.size)) {
+            runCatching { speaker.prepare(s.sentences[i], i, s.mixAccents) }
+        }
     }
 
     fun play() {
@@ -72,6 +85,7 @@ class NewsPlayer(
             while (true) {
                 val st = _state.value
                 val text = st.current
+                prepareAhead()
                 repeat(st.repeat) { r ->
                     speaker.speakAt(text, st.rate, st.index, st.mixAccents)
                     if (r < st.repeat - 1) delay(repeatGapMs)
@@ -107,6 +121,7 @@ class NewsPlayer(
         job?.cancel(); job = null
         stopSpeech()
         _state.update { it.copy(index = index.coerceIn(0, it.sentences.lastIndex)) }
+        if (!autoplay) prepareAhead()
         if (autoplay) play() else if (wasPlaying) setPlaying(false)
     }
 
@@ -115,7 +130,7 @@ class NewsPlayer(
 
     fun setRate(rate: Float) = _state.update { it.copy(rate = rate) }
     fun setRepeat(n: Int) = _state.update { it.copy(repeat = n.coerceIn(1, 5)) }
-    fun setMixAccents(on: Boolean) = _state.update { it.copy(mixAccents = on) }
+    fun setMixAccents(on: Boolean) { _state.update { it.copy(mixAccents = on) }; prepareAhead() }
     fun setSpeakPause(on: Boolean) = _state.update { it.copy(speakPause = on) }
 
     /** 따라 말하기에 필요한 시간: 단어당 약 0.45초 (속도가 느리면 더 길게) */
@@ -131,6 +146,9 @@ class NewsPlayer(
     companion object {
         /** 연습 탭 '연속 듣기'에 쓰는 가짜 기사 번호 (뉴스 기사는 1부터) */
         const val PRACTICE_ID = -1L
+
+        /** 미리 받아 둘 문장 수 (지금 문장 포함) */
+        const val PREFETCH_AHEAD = 3
     }
 
     private fun setPlaying(p: Boolean) {

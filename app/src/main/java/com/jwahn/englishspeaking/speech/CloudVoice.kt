@@ -191,9 +191,13 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         fun escapeXml(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace("\"", "&quot;").replace("'", "&apos;")
 
-        /** 억양 지시 + 읽을 문장 (Gemini는 자연어로 억양·속도를 지시할 수 있다) */
-        fun geminiPrompt(accent: Accent, text: String) =
-            "Read aloud in a natural, warm ${accent.promptName} English accent, clearly, like a friendly teacher: $text"
+        /**
+         * Gemini에 보낼 글. styled가 꺼져 있으면 문장만 보낸다.
+         * (지시문을 같이 보내면 Gemini가 가끔 지시문까지 소리 내어 읽는다)
+         */
+        fun geminiPrompt(accent: Accent, text: String, styled: Boolean = false) =
+            if (!styled) text.trim()
+            else "Say the following in a warm, clear ${accent.promptName} English accent. Speak only the quoted text.\n\"${text.trim()}\""
     }
 
     /** 실제로 쓸 엔진 (AUTO: Gemini 키가 있으면 Gemini 성우) */
@@ -227,12 +231,24 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         return if (engine == VoiceEngine.DEVICE) "" else "${engine.name}|$voice|${accent.name}"
     }
 
+    /** Gemini 지시문 사용 여부 */
+    private fun styled(): Boolean = settings.current.voiceStyleHint
+
+    /**
+     * 문장 음성 파일 위치. Gemini는 지시문 사용 여부를 이름에 넣어,
+     * 예전에 지시문까지 읽어 버린 음성은 다시 쓰지 않는다.
+     */
+    private fun fileFor(engine: VoiceEngine, voice: String, accent: Accent, text: String): File {
+        val tag = if (engine == VoiceEngine.GEMINI) (if (styled()) "|style2" else "|plain") else ""
+        val ext = if (engine == VoiceEngine.GEMINI) "wav" else "mp3"
+        return File(dir, cacheKey(engine, voice + tag, accent, text) + "." + ext)
+    }
+
     /** 이 문장의 음성이 이미 폰에 있는지 (인터넷·요금 없이 바로 재생 가능) */
     fun isCached(text: String, spec: VoiceSpec? = null): Boolean {
         val (engine, voice, accent) = resolve(spec)
         if (engine == VoiceEngine.DEVICE) return false
-        val ext = if (engine == VoiceEngine.GEMINI) "wav" else "mp3"
-        return File(dir, cacheKey(engine, voice, accent, text) + "." + ext).let { it.exists() && it.length() > 0 }
+        return fileFor(engine, voice, accent, text).let { it.exists() && it.length() > 0 }
     }
 
     /** 문장 음성 파일을 돌려준다 (저장된 게 있으면 그대로) */
@@ -242,12 +258,11 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         if (engine == VoiceEngine.DEVICE) throw VoiceException("휴대폰 음성을 쓰는 중이에요.")
         val key = keyFor(engine, s).ifBlank { throw VoiceException("${engine.keyLabel} 키가 필요해요.") }
         val gender = spec?.gender ?: Gender.of(s.voiceGender)
-        val ext = if (engine == VoiceEngine.GEMINI) "wav" else "mp3"
-        val file = File(dir, cacheKey(engine, voice, accent, text) + "." + ext)
+        val file = fileFor(engine, voice, accent, text)
         if (file.exists() && file.length() > 0) { file.setLastModified(System.currentTimeMillis()); return@withContext file }
         val bytes = when (engine) {
             VoiceEngine.OPENAI -> openai(key, voice, accent, text)
-            VoiceEngine.GEMINI -> gemini(key, voice, accent, text)
+            VoiceEngine.GEMINI -> gemini(key, voice, accent, text, styled())
             VoiceEngine.ELEVENLABS -> elevenlabs(key, accent, gender, text)
             VoiceEngine.GOOGLE_CLOUD -> googleCloud(key, accent, gender, text)
             VoiceEngine.AZURE -> azure(key, s.azureRegion, accent, gender, text)
@@ -310,12 +325,12 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         return (listOfNotNull(found) + GEMINI_TTS_FALLBACKS).distinct()
     }
 
-    private fun gemini(key: String, voice: String, accent: Accent, text: String): ByteArray {
+    private fun gemini(key: String, voice: String, accent: Accent, text: String, styled: Boolean): ByteArray {
         var lastError: Exception? = null
         for (model in geminiModels(key)) {
             for (v in listOf(voice, if (voice in listOf("Kore", "Aoede", "Leda", "Zephyr")) "Kore" else "Puck").distinct()) {
                 try {
-                    val bytes = geminiOnce(key, model, v, accent, text)
+                    val bytes = geminiOnce(key, model, v, accent, text, styled)
                     geminiModel = model
                     return bytes
                 } catch (e: HttpFail) {
@@ -328,10 +343,10 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         throw VoiceException(lastError?.message ?: "Gemini 음성 모델을 찾지 못했어요.")
     }
 
-    private fun geminiOnce(key: String, model: String, voice: String, accent: Accent, text: String): ByteArray {
+    private fun geminiOnce(key: String, model: String, voice: String, accent: Accent, text: String, styled: Boolean): ByteArray {
         val body = buildJsonObject {
             putJsonArray("contents") {
-                addJsonObject { putJsonArray("parts") { addJsonObject { put("text", geminiPrompt(accent, text)) } } }
+                addJsonObject { putJsonArray("parts") { addJsonObject { put("text", geminiPrompt(accent, text, styled)) } } }
             }
             putJsonObject("generationConfig") {
                 putJsonArray("responseModalities") { add(JsonPrimitive("AUDIO")) }
@@ -456,7 +471,7 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
             VoiceEngine.ELEVENLABS -> elevenlabs(key, accent, gender, "Hello!")
             VoiceEngine.GOOGLE_CLOUD -> googleCloud(key, accent, gender, "Hello!")
             VoiceEngine.AZURE -> azure(key, s.azureRegion, accent, gender, "Hello!")
-            VoiceEngine.GEMINI -> gemini(key, engine.defaultVoice(gender), accent, "Hello!")
+            VoiceEngine.GEMINI -> gemini(key, engine.defaultVoice(gender), accent, "Hello!", styled())
             VoiceEngine.OPENAI -> openai(key, engine.defaultVoice(gender), accent, "Hello!")
             VoiceEngine.DEVICE -> ByteArray(1)
         }

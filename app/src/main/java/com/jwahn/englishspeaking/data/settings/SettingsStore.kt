@@ -69,6 +69,10 @@ data class AppSettings(
     val voiceGender: String = "FEMALE",
     /** AI 튜터 대화 상대 목소리를 역할(남/여)에 맞추기 */
     val partnerVoiceByRole: Boolean = true,
+    /** AI 성우에게 억양·말투 지시문을 함께 보내기 (가끔 지시문까지 소리 내어 읽어서 기본은 끔) */
+    val voiceStyleHint: Boolean = false,
+    /** AI 성우 음성이 아직 없으면 기다리지 않고 휴대폰 음성으로 바로 읽기 */
+    val voiceInstantStart: Boolean = true,
     /** 연습 경험치 */
     val xpTotal: Int = 0,
     /** 음성 전용 서비스 키 (ELEVENLABS, GOOGLE_TTS, AZURE) - 암호화 저장, 백업 제외 */
@@ -170,6 +174,8 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             voiceAccent = p.getString("voice_accent", "US") ?: "US",
             voiceGender = p.getString("voice_gender", "FEMALE") ?: "FEMALE",
             partnerVoiceByRole = p.getBoolean("partner_voice_role", true),
+            voiceStyleHint = p.getBoolean("voice_style_hint", false),
+            voiceInstantStart = p.getBoolean("voice_instant_start", true),
             xpTotal = p.getInt("xp_total", 0),
             voiceKeys = listOf("ELEVENLABS", "GOOGLE_TTS", "AZURE").associateWith { secure.getString("vkey_$it", "") ?: "" },
             azureRegion = p.getString("azure_region", "koreacentral") ?: "koreacentral",
@@ -212,6 +218,8 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             putString("voice_accent", s.voiceAccent)
             putString("voice_gender", s.voiceGender)
             putBoolean("partner_voice_role", s.partnerVoiceByRole)
+            putBoolean("voice_style_hint", s.voiceStyleHint)
+            putBoolean("voice_instant_start", s.voiceInstantStart)
             putInt("xp_total", s.xpTotal)
             putString("azure_region", s.azureRegion.trim().lowercase())
         }.apply()

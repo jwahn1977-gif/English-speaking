@@ -528,6 +528,20 @@ private fun VoiceEngineSection() {
     )
     ExtraVoiceServices()
     SwitchRow("AI 튜터 대화 상대는 역할에 맞는 목소리(남/여)", s.partnerVoiceByRole) { v -> c.settings.update { it.copy(partnerVoiceByRole = v) } }
+    if (engine != com.jwahn.englishspeaking.speech.VoiceEngine.DEVICE) {
+        SwitchRow("뉴스 듣기: 바로 재생 (AI 음성이 준비 안 된 문장은 휴대폰 음성으로 먼저 읽기)", s.voiceInstantStart) { v ->
+            c.settings.update { it.copy(voiceInstantStart = v) }
+        }
+        if (engine == com.jwahn.englishspeaking.speech.VoiceEngine.GEMINI) {
+            SwitchRow("Gemini 성우에게 억양·말투 지시 보내기", s.voiceStyleHint) { v ->
+                c.settings.update { it.copy(voiceStyleHint = v) }
+            }
+            Text(
+                "켜면 고른 나라 억양이 더 살아나지만, 가끔 지시문(\"Read aloud in...\")까지 소리 내어 읽을 수 있어요. 끄면 문장만 읽어요.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { sample() }) { Text("🔊 들어 보기") }
         if (engine != com.jwahn.englishspeaking.speech.VoiceEngine.DEVICE) {
