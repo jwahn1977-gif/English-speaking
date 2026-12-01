@@ -80,11 +80,19 @@ class CloudVoiceTest {
         assertTrue(requests[0].first.contains("/v1beta/models?"))
         assertTrue(requests[1].first.contains("gemini-9.9-flash-tts-preview:generateContent"))
         assertTrue(requests[1].second.contains("\"voiceName\":\"Puck\"") && requests[1].second.contains("AUDIO"))
-        assertTrue(requests[1].second.contains("Australian"))
+        // 기본: 지시문 없이 문장만 보낸다 (지시문까지 소리 내어 읽는 문제 방지)
+        assertFalse(requests[1].second.contains("Australian"))
+        assertTrue(requests[1].second.contains("Good morning!"))
         val bytes = f.readBytes()
         assertEquals("RIFF", String(bytes, 0, 4))
         assertEquals("WAVE", String(bytes, 8, 4))
         assertEquals(44 + pcm.size, bytes.size)
+
+        // 설정에서 억양 지시를 켜면 지시문을 함께 보내고, 따로 저장한다
+        settings.update { it.copy(voiceStyleHint = true) }
+        assertFalse(voice.isCached("Good morning!"))
+        voice.fetch("Good morning!")
+        assertTrue(requests.last().second.contains("Australian"))
     }
 
     @Test fun device_voice_or_missing_key_is_not_cloud() {
