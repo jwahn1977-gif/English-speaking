@@ -22,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -112,8 +115,33 @@ fun NewsLessonScreen(nav: Nav, id: Long) {
     val scope = rememberCoroutineScope()
     val settings by c.settings.state.collectAsState()
     val lesson by produceState<Lesson?>(null, id) { value = c.db.news().lesson(id)?.let { parse(it) } }
+    // 최근 들은 기사 · 즐겨찾기 · 음성 미리 받기
+    LaunchedEffect(id) { c.db.news().markOpened(id) }
+    val saved by c.db.news().allLessons().collectAsState(initial = emptyList())
+    val me = saved.firstOrNull { it.id == id }
+    val downloads by c.db.news().downloads().collectAsState(initial = emptyList())
+    val myDownload = me?.let { m -> downloads.firstOrNull { it.url == m.url && (it.status == "QUEUED" || it.status == "RUNNING") } }
+    val toastContext = LocalContext.current
 
-    Screen("뉴스 듣기", onBack = nav::back) { mod ->
+    Screen(
+        "뉴스 듣기", onBack = nav::back,
+        actions = {
+            if (me != null) {
+                val cloudOn = c.tts.cloud?.enabled() == true
+                if (cloudOn && myDownload != null) Text("⬇️ ${myDownload.progress}%", style = MaterialTheme.typography.labelMedium)
+                else if (cloudOn && !c.newsLibrary.audioComplete(me)) IconButton(onClick = {
+                    scope.launch {
+                        if (c.newsLibrary.enqueueAudio(listOf(me)) > 0) c.startNewsDownloads()
+                        com.jwahn.englishspeaking.ui.common.toast(toastContext, "이 기사 음성을 받아 둘게요. 다음부터는 기다리지 않고 바로 들려요.")
+                    }
+                }) { Icon(Icons.Default.Download, "음성 미리 받기") }
+                IconButton(onClick = { scope.launch { c.db.news().setFavorite(id, !me.favorite) } }) {
+                    Icon(if (me.favorite) Icons.Default.Star else Icons.Default.StarBorder, if (me.favorite) "즐겨찾기 빼기" else "즐겨찾기",
+                        tint = if (me.favorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+    ) { mod ->
         val l = lesson ?: return@Screen
         if (l.sentences.isEmpty()) {
             EmptyState("😅", "문장이 없어요", "다른 기사를 골라 주세요.", mod); return@Screen

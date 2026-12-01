@@ -290,6 +290,71 @@ interface NewsDao {
     @Query("SELECT * FROM news_lesson ORDER BY createdAt DESC LIMIT 50")
     fun recentLessons(): Flow<List<NewsLessonEntity>>
 
+    /** 저장된 기사 전체 (목록 표시용: 본문 JSON은 빼고 가볍게) */
+    @Query("SELECT id, url, title, mode, '' AS json, createdAt, lastPosition, favorite, lastOpenedAt, sentenceCount, audioReady, audioVoice, feed FROM news_lesson ORDER BY createdAt DESC")
+    fun allLessons(): Flow<List<NewsLessonEntity>>
+
+    @Query("SELECT * FROM news_lesson WHERE url = :url ORDER BY lastOpenedAt DESC, id DESC LIMIT 1")
+    suspend fun lessonForUrl(url: String): NewsLessonEntity?
+
+    @Query("UPDATE news_lesson SET lastOpenedAt = :at WHERE id = :id")
+    suspend fun markOpened(id: Long, at: Long = System.currentTimeMillis())
+
+    @Query("UPDATE news_lesson SET favorite = :fav WHERE id = :id")
+    suspend fun setFavorite(id: Long, fav: Boolean)
+
+    @Query("UPDATE news_lesson SET audioReady = :count, audioVoice = :voice WHERE id = :id")
+    suspend fun setAudio(id: Long, count: Int, voice: String)
+
+    @Query("UPDATE news_lesson SET sentenceCount = :n WHERE id = :id")
+    suspend fun setSentenceCount(id: Long, n: Int)
+
+    @Query("SELECT * FROM news_lesson WHERE sentenceCount = 0")
+    suspend fun lessonsWithoutCount(): List<NewsLessonEntity>
+
+    /** 즐겨찾기가 아니고 before 이전에 만든 기사 지우기. 반환: 지운 개수 */
+    @Query("DELETE FROM news_lesson WHERE favorite = 0 AND createdAt < :before")
+    suspend fun deleteOldLessons(before: Long): Int
+
+    // ---------- 미리 받기 대기열 ----------
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun putDownload(d: NewsDownloadEntity)
+
+    @Query("SELECT * FROM news_download ORDER BY addedAt, url")
+    fun downloads(): Flow<List<NewsDownloadEntity>>
+
+    @Query("SELECT * FROM news_download WHERE url = :url")
+    suspend fun download(url: String): NewsDownloadEntity?
+
+    @Query("SELECT COUNT(*) FROM news_download WHERE status IN ('QUEUED', 'RUNNING')")
+    suspend fun pendingDownloadCount(): Int
+
+    @Query("SELECT * FROM news_download WHERE status = 'QUEUED' ORDER BY addedAt, url LIMIT 1")
+    suspend fun nextDownload(): NewsDownloadEntity?
+
+    @Query("UPDATE news_download SET status = 'QUEUED' WHERE status = 'RUNNING'")
+    suspend fun requeueRunning()
+
+    @Query("UPDATE news_download SET progress = :progress WHERE url = :url")
+    suspend fun setDownloadProgress(url: String, progress: Int)
+
+    @Query("UPDATE news_download SET status = 'QUEUED', error = '', progress = 0 WHERE status = 'FAILED'")
+    suspend fun retryFailed(): Int
+
+    @Query("DELETE FROM news_download WHERE url = :url")
+    suspend fun deleteDownload(url: String)
+
+    @Query("DELETE FROM news_download WHERE status = 'DONE'")
+    suspend fun clearFinishedDownloads()
+
+    /** 기사를 지웠는데 남아 있는 완료 기록 정리 */
+    @Query("DELETE FROM news_download WHERE status IN ('DONE', 'FAILED') AND lessonId > 0 AND lessonId NOT IN (SELECT id FROM news_lesson)")
+    suspend fun clearOrphanDownloads()
+
+    @Query("DELETE FROM news_download WHERE status IN ('QUEUED', 'FAILED')")
+    suspend fun clearPendingDownloads()
+
     @Query("SELECT * FROM news_lesson ORDER BY createdAt DESC LIMIT 30")
     suspend fun recentLessonsOnce(): List<NewsLessonEntity>
 

@@ -265,6 +265,41 @@ class AppSmokeTest {
         assertTrue(!container.newsPlayer.state.value.active)
     }
 
+    /** 뉴스 보관함: 새 기사 미리 받기 → 저장된 기사는 바로 열림 → 즐겨찾기·최근·받은 기사 관리 */
+    @Test
+    fun news_library_download_favorite_recent() {
+        passOnboarding("자신 있어요")
+        connectClaude()
+        tab("뉴스 듣기")
+        waitText("City opens new park")
+        clickText("⬇️ 새 기사 1개 받기")
+        // 뒤에서 받아 저장되면 목록에 표시
+        waitText("✅ 저장됨 · 바로 듣기", substring = true)
+        runBlocking {
+            assertEquals("DONE", container.db.news().download("https://example.com/news/1")!!.status)
+            assertEquals(0L, container.db.news().lessonForUrl("https://example.com/news/1")!!.lastOpenedAt)
+        }
+        // 저장된 기사는 준비 화면 없이 바로 열린다
+        rule.onAllNodesWithText("City opens new park").onFirst().performClick()
+        waitText("The city opened a new park on Monday.")
+        assertTrue(rule.onAllNodesWithText("듣기 시작").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithContentDescription("즐겨찾기").performClick()
+        rule.waitUntil(5_000) { runBlocking { container.db.news().lessonForUrl("https://example.com/news/1")!!.favorite } }
+        assertTrue(runBlocking { container.db.news().lessonForUrl("https://example.com/news/1")!!.lastOpenedAt } > 0)
+        back()
+        clickText("⭐ 즐겨찾기", substring = true)
+        waitText("City opens new park")
+        clickText("🕘 최근")
+        waitText("City opens new park")
+        clickText("⬇️ 받은 기사", substring = true)
+        waitText("받은 기사 1개 · ⭐ 1개")
+        waitText("✅ 완료")
+        waitText("휴대폰 음성을 쓰고 있어서", substring = true)
+        scrollTo("10개")
+        clickText("10개")
+        rule.waitUntil(5_000) { container.settings.current.newsAutoCount == 10 }
+    }
+
     @Test
     fun reminder_worker_posts_notification_when_reviews_due() {
         org.robolectric.Shadows.shadowOf(rule.activity.application)

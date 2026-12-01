@@ -121,7 +121,7 @@ data class NewsFeedEntity(
     val enabled: Boolean = true,
 )
 
-/** 뉴스 듣기용으로 가공된 기사 (재청취용 캐시) */
+/** 뉴스 듣기용으로 가공된 기사 (한 번 만들면 저장해 두고 바로 다시 듣는다) */
 @Entity(tableName = "news_lesson")
 data class NewsLessonEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -131,4 +131,30 @@ data class NewsLessonEntity(
     val json: String,
     val createdAt: Long = System.currentTimeMillis(),
     val lastPosition: Int = 0,
+    /** v3: 즐겨찾기 */
+    val favorite: Boolean = false,
+    /** v3: 마지막으로 연 시각 (0 = 아직 안 들음, 미리 받기만 함) */
+    val lastOpenedAt: Long = 0,
+    /** v3: 문장 수 */
+    val sentenceCount: Int = 0,
+    /** v3: 미리 받은 AI 성우 음성 문장 수와 그때의 성우 (성우를 바꾸면 다시 받아야 함) */
+    val audioReady: Int = 0,
+    val audioVoice: String = "",
+    /** v3: 뉴스 피드 이름 */
+    val feed: String = "",
+)
+
+/** 뉴스 미리 받기 대기열. status: QUEUED / RUNNING / DONE / FAILED */
+@Entity(tableName = "news_download")
+data class NewsDownloadEntity(
+    @PrimaryKey val url: String,
+    val title: String,
+    val feed: String = "",
+    val mode: String = "ORIGINAL",
+    val withAudio: Boolean = true,
+    val status: String = "QUEUED",
+    val error: String = "",
+    val lessonId: Long = 0,
+    val progress: Int = 0,
+    val addedAt: Long = System.currentTimeMillis(),
 )

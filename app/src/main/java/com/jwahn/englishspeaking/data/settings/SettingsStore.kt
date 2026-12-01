@@ -43,6 +43,8 @@ data class AppSettings(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
+    /** 매일 새 뉴스 자동으로 미리 받기 개수 (0 = 끔, 와이파이에서만) */
+    val newsAutoCount: Int = 0,
     // v0.3~
     val onboarded: Boolean = false,
     val learner: Learner = Learner.BASIC,
@@ -151,6 +153,7 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             reminderEnabled = p.getBoolean("reminder_on", false),
             reminderHour = p.getInt("reminder_hour", 20),
             reminderMinute = p.getInt("reminder_minute", 0),
+            newsAutoCount = p.getInt("news_auto_count", 0),
             onboarded = p.getBoolean("onboarded", legacyUser),
             learner = enumOf(p.getString("learner", null), Learner.BASIC),
             goal = p.getString("goal", "") ?: "",
@@ -191,6 +194,7 @@ class SettingsStore(context: Context, val profileId: String = "default") {
             putBoolean("reminder_on", s.reminderEnabled)
             putInt("reminder_hour", s.reminderHour)
             putInt("reminder_minute", s.reminderMinute)
+            putInt("news_auto_count", s.newsAutoCount)
             putBoolean("onboarded", s.onboarded)
             putString("learner", s.learner.name)
             putString("goal", s.goal)

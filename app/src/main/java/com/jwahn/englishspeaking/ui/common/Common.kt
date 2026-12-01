@@ -189,3 +189,10 @@ fun scoreColor(score: Int): Color = when {
     score >= 60 -> Color(0xFFE09A00)
     else -> Color(0xFFE5484D)
 }
+
+/** 어느 스레드에서 불러도 안전한 짧은 안내 메시지 */
+fun toast(context: android.content.Context, message: String, long: Boolean = false) {
+    val show = { android.widget.Toast.makeText(context.applicationContext, message, if (long) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show() }
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) show()
+    else android.os.Handler(android.os.Looper.getMainLooper()).post(show)
+}

@@ -17,14 +17,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /** 간단한 수동 DI 컨테이너 */
-class AppContainer(app: Application, val profiles: Profiles = Profiles(app), val profileId: String = profiles.currentId) {
+class AppContainer(private val app: Application, val profiles: Profiles = Profiles(app), val profileId: String = profiles.currentId) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = AppDatabase.create(app, profileId)
     val repo = Repo(db, app.getSharedPreferences("seed_$profileId", android.content.Context.MODE_PRIVATE))
@@ -41,6 +43,15 @@ class AppContainer(app: Application, val profiles: Profiles = Profiles(app), val
     val news = NewsFetcher(http)
     val openRouterAuth = OpenRouterAuth(http)
     val tts = Tts(app).also { it.cloud = com.jwahn.englishspeaking.speech.CloudVoice(app, settings, http) }
+    /** 뉴스 보관함: 레슨 저장·미리 받기 대기열·음성 미리 받기 */
+    val newsLibrary = com.jwahn.englishspeaking.news.NewsLibrary(db, news, llm, settings, { tts.cloud })
+
+    /** 미리 받기 시작: 앱이 켜져 있으면 바로, 앱을 닫아도 백그라운드 작업으로 이어서 */
+    fun startNewsDownloads() {
+        scope.launch { runCatching { newsLibrary.processQueue() } }
+        com.jwahn.englishspeaking.news.NewsDownloads.start(app)
+    }
+
     val newsPlayer = NewsPlayer(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
         speaker = object : Speaker {
@@ -62,7 +73,14 @@ class AppContainer(app: Application, val profiles: Profiles = Profiles(app), val
     }
 
     init {
-        scope.launch { repo.seedIfNeeded() }
+        scope.launch {
+            repo.seedIfNeeded()
+            runCatching { newsLibrary.backfillCounts(); db.news().clearOrphanDownloads() }
+            // 받다가 앱이 꺼졌으면 이어서 받기
+            if (runCatching { db.news().pendingDownloadCount() }.getOrDefault(0) > 0) startNewsDownloads()
+        }
+        settings.state.map { it.newsAutoCount }.distinctUntilChanged()
+            .onEach { com.jwahn.englishspeaking.news.NewsDownloads.scheduleAuto(app, it) }.launchIn(scope)
         settings.state.onEach {
             tts.rate = it.ttsRate; tts.voiceName = it.ttsVoice
             tts.accent = com.jwahn.englishspeaking.speech.Accent.of(it.voiceAccent)

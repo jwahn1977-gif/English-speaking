@@ -107,7 +107,12 @@ class VoiceException(message: String) : Exception(message)
  */
 class CloudVoice(context: Context, private val settings: SettingsStore, private val http: OkHttpClient) {
 
-    private val dir = File(context.cacheDir, "voice").apply { mkdirs() }
+    /** 받은 음성은 앱 저장 공간에 둔다 (캐시 폴더는 폰이 공간이 부족하면 지워 버림). 예전 위치에 있던 음성은 옮겨 온다 */
+    private val dir = File(context.filesDir, "voice").also { d ->
+        val old = File(context.cacheDir, "voice")
+        if (!d.exists() && old.isDirectory) runCatching { old.renameTo(d) }
+        d.mkdirs()
+    }
     private val json = Json { ignoreUnknownKeys = true }
 
     /** 내 키로 쓸 수 있는 Gemini 음성 모델 (처음 한 번 조회해서 기억) */
@@ -118,7 +123,7 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         const val OPENAI_FALLBACK_MODEL = "tts-1"
         /** 모델 목록 조회가 안 될 때 차례로 시도하는 이름 */
         val GEMINI_TTS_FALLBACKS = listOf("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
-        private const val MAX_CACHE_BYTES = 200L * 1024 * 1024
+        private const val MAX_CACHE_BYTES = 500L * 1024 * 1024
 
         /** Gemini가 주는 PCM(16bit, mono)을 재생 가능한 WAV로 감싼다 */
         fun pcmToWav(pcm: ByteArray, sampleRate: Int = 24000, channels: Int = 1, bits: Int = 16): ByteArray {
@@ -214,6 +219,20 @@ class CloudVoice(context: Context, private val settings: SettingsStore, private 
         val voice = if (engine.voices.isEmpty()) "auto-${gender.name}" // 서비스 목록에서 자동 선택
         else engine.voices.firstOrNull { it.first == chosen && it.third == gender }?.first ?: engine.defaultVoice(gender)
         return Triple(engine, voice, accent)
+    }
+
+    /** 지금 설정의 성우를 나타내는 문자열 (미리 받은 음성이 지금 성우 것인지 비교용) */
+    fun voiceId(spec: VoiceSpec? = null): String {
+        val (engine, voice, accent) = resolve(spec)
+        return if (engine == VoiceEngine.DEVICE) "" else "${engine.name}|$voice|${accent.name}"
+    }
+
+    /** 이 문장의 음성이 이미 폰에 있는지 (인터넷·요금 없이 바로 재생 가능) */
+    fun isCached(text: String, spec: VoiceSpec? = null): Boolean {
+        val (engine, voice, accent) = resolve(spec)
+        if (engine == VoiceEngine.DEVICE) return false
+        val ext = if (engine == VoiceEngine.GEMINI) "wav" else "mp3"
+        return File(dir, cacheKey(engine, voice, accent, text) + "." + ext).let { it.exists() && it.length() > 0 }
     }
 
     /** 문장 음성 파일을 돌려준다 (저장된 게 있으면 그대로) */

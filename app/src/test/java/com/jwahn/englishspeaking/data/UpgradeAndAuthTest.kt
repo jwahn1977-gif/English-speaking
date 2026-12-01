@@ -68,6 +68,7 @@ class UpgradeAndAuthTest {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             v1Schema.forEach { db.execSQL(it) }
             db.execSQL("INSERT INTO chapter (title, description, source, createdAt) VALUES ('일상생활', '', 'builtin', 1)")
+            db.execSQL("INSERT INTO news_lesson (url, title, mode, json, createdAt, lastPosition) VALUES ('https://n/1', 'Old news', 'ORIGINAL', '{\"sentences\":[{\"en\":\"One.\"},{\"en\":\"Two.\"}]}', 77, 1)")
             db.execSQL(
                 "INSERT INTO word (chapterId, text, ipa, meaningKo, exampleEn, exampleKo, bookmarked, box, nextDue, correct, wrong, bestScore) " +
                     "VALUES (1, 'breakfast', '', '아침 식사', '', '', 1, 4, 99, 7, 1, 80)"
@@ -83,6 +84,10 @@ class UpgradeAndAuthTest {
         assertTrue(chapters.any { it.source == "beginner" && it.title == "알파벳 소리" && it.level == 0 })
         assertEquals(BeginnerSeed.chapters.size, chapters.count { it.source == "beginner" })
         assertEquals(4, db.vocab().findWord("breakfast")!!.box)
+        // v3: 예전 뉴스 기사는 '최근 들은 기사'로, 미리 받기 대기열 표가 생김
+        val old = db.news().lessonForUrl("https://n/1")!!
+        assertEquals(77L, old.lastOpenedAt); assertEquals(1, old.lastPosition); assertEquals(false, old.favorite)
+        assertEquals(0, db.news().pendingDownloadCount())
         db.close()
     }
 
